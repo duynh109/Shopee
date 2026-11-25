@@ -334,27 +334,27 @@ Ba mức quyền dùng trong toàn bộ tài liệu này:
 | `GET` | `/api/users/me` | 🔒 Đã đăng nhập ² | ✅ | `Profile` | `/user/profile` |
 | `PUT` | `/api/users/me` | 🔒 Đã đăng nhập ² | ✅ | `Profile`, `ChangePassword` | `/user/profile`, `/user/password` |
 | `POST` | `/api/users/me/avatar` | 🔒 Đã đăng nhập ² | ✅ | `Profile` | `/user/profile` |
-| `GET` | `/api/products` | 🌐 Công khai | 🟡 ⁸ | `ProductList`, `ProductDetail` ⁵ | `/`, `/:nameId` |
-| `GET` | `/api/products/{id}` | 🌐 Công khai | 🟡 ⁸ | `ProductDetail` | `/:nameId` |
+| `GET` | `/api/products` | 🌐 Công khai | ✅ ⁸ | `ProductList`, `ProductDetail` ⁵ | `/`, `/:nameId` |
+| `GET` | `/api/products/{id}` | 🌐 Công khai | ✅ ⁸ | `ProductDetail` | `/:nameId` |
 | `GET` | `/api/categories` | 🌐 Công khai | ✅ | `ProductList` (thanh lọc) | `/` |
-| `GET` | `/api/cart` | 🔒 Đã đăng nhập ² | 🟡 ⁸ | `Cart`, `Checkout`, `Header` ⁷ | `/cart`, `/checkout` + mọi màn |
-| `POST` | `/api/cart/items` | 🔒 Đã đăng nhập ² | 🟡 ⁸ | `ProductDetail` (Thêm vào giỏ, Mua ngay) | `/:nameId` |
-| `PUT` | `/api/cart/items/{id}` | 🔒 Đã đăng nhập ² | 🟡 ⁸ | `Cart` (ô số lượng) | `/cart` |
+| `GET` | `/api/cart` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `Cart`, `Checkout`, `Header` ⁷ | `/cart`, `/checkout` + mọi màn |
+| `POST` | `/api/cart/items` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `ProductDetail` (Thêm vào giỏ, Mua ngay) | `/:nameId` |
+| `PUT` | `/api/cart/items/{id}` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `Cart` (ô số lượng) | `/cart` |
 | `DELETE` | `/api/cart/items/{id}` | 🔒 Đã đăng nhập ² | ✅ | `Cart` (xoá 1 dòng) | `/cart` |
 | `DELETE` | `/api/cart/items?ids=1,2,3` | 🔒 Đã đăng nhập ² | ✅ | `Cart` (xoá nhiều) | `/cart` |
-| `POST` | `/api/orders` | 🔒 Đã đăng nhập ² | 🟡 ⁸ | `Checkout` | `/checkout` |
-| `GET` | `/api/orders` | 🔒 Đã đăng nhập ² | 🟡 ⁸ | `Purchase` | `/user/purchase` |
-| `GET` | `/api/orders/{id}` | 🔒 Đã đăng nhập ² | 🟡 ⁸ | `PurchaseDetail` | `/user/purchase/:id` |
-| `PUT` | `/api/orders/{id}/cancel` | 🔒 Đã đăng nhập ² | 🟡 ⁸ | `Purchase`, `PurchaseDetail` (hộp thoại `CancelOrderDialog`) | `/user/purchase`, `/user/purchase/:id` |
+| `POST` | `/api/orders` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `Checkout` | `/checkout` |
+| `GET` | `/api/orders` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `Purchase` | `/user/purchase` |
+| `GET` | `/api/orders/{id}` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `PurchaseDetail` | `/user/purchase/:id` |
+| `PUT` | `/api/orders/{id}/cancel` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `Purchase`, `PurchaseDetail` (hộp thoại `CancelOrderDialog`) | `/user/purchase`, `/user/purchase/:id` |
 | `POST` | `/api/admin/categories` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `PUT` | `/api/admin/categories/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `DELETE` | `/api/admin/categories/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
-| `POST` | `/api/admin/products` | 👑 ADMIN | 🟡 ⁸ | chưa có màn admin ⁶ | — |
+| `POST` | `/api/admin/products` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `PUT` | `/api/admin/products/{id}` | 👑 ADMIN | 🟡 ⁸ | chưa có màn admin ⁶ | — |
 | `DELETE` | `/api/admin/products/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `POST` | `/api/admin/upload-image` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
-| `GET` | `/api/admin/orders` | 👑 ADMIN | 🟡 ⁸ | chưa có màn admin ⁶ | — |
-| `PUT` | `/api/admin/orders/{id}/status` | 👑 ADMIN | 🟡 ⁸ | chưa có màn admin ⁶ | — |
+| `GET` | `/api/admin/orders` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
+| `PUT` | `/api/admin/orders/{id}/status` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `GET` | `/api/admin/users` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 
 ¹ Phải công khai, vì được gọi đúng lúc access token đã (`refresh-token`) hoặc có thể đã (`logout`) hết hạn,
@@ -374,9 +374,11 @@ một app riêng, không nhét vào FE người mua.
 
 ⁷ `Cart` gọi để hiển thị giỏ; `Checkout` đọc lại để lấy các dòng đã chọn; `Header` gọi để hiện con số trên icon giỏ hàng.
 
-⁸ 🟡 = **contract đã đổi, BE và FE chưa cài**: endpoint đã có nhưng request hoặc response chuyển sang phân loại hàng
-(§2.3 `variants[]`, §2.4 `variant`, §2.6 `variantId`/`variantName`, §5.5). Phần mô tả của các endpoint này ở dưới là
-dạng **sẽ có**; số đo và ví dụ chạy thật trong đó là của dạng cũ, đo lại khi cài.
+⁸ **BE đã chuyển sang phân loại hàng, FE chưa** (§2.3 `variants[]`, §2.4 `variant`, §2.6 `variantId`/`variantName`,
+§5.5). FE vẫn gửi `productId` khi thêm vào giỏ và đọc `quantity` của sản phẩm, nên các màn ở cột "Màn FE" của những
+dòng này chưa chạy đúng với BE hiện tại. `PUT /api/admin/products/{id}` (🟡) mới sửa được các phân loại có sẵn theo
+`id`; thêm, bỏ hay dựng lại phân loại đang trả `422`. Số đo trong phần mô tả các endpoint này là của dạng trước khi có
+phân loại, trừ chỗ ghi rõ đã đo lại.
 
 ² **Hai tầng kiểm tra, đừng lẫn lộn.** Cột này chỉ nói về tầng thứ nhất.
 
@@ -1464,6 +1466,7 @@ Record `CreateOrderRequest` không có field nào về tiền, số lượng hay
 |---|---|---|
 | Có **dù chỉ một** id không đặt được: không tồn tại, của người khác, hoặc sản phẩm hay phân loại đã ngừng bán | `404` | `Một số sản phẩm trong giỏ hàng không tồn tại hoặc đã bị xóa` |
 | Một món không đủ tồn kho | `409` | `Sản phẩm Áo thun nam cổ tròn (Trắng / M) không đủ số lượng` — phần trong ngoặc là tên phân loại, bỏ đi nếu là phân loại mặc định |
+| Sản phẩm của một món bị gỡ đúng lúc đang đặt (sau bước đọc giỏ) | `409` | `Sản phẩm Áo thun nam cổ tròn (Trắng / M) vừa ngừng bán` |
 | Các dòng giỏ vừa bị một request khác đặt mất (bấm "Đặt hàng" hai lần) | `409` | `Giỏ hàng vừa thay đổi vui lòng thử lại` |
 
 Cả ba đều **huỷ toàn bộ đơn**: đã kiểm với đơn 2 món mà món thứ hai hết hàng — câu `UPDATE` trừ kho
@@ -1892,18 +1895,18 @@ nữa) vẫn nằm lại trên đĩa, chưa có việc dọn. Cũng chưa giới
 | Refresh token | ✅ Phát khi login/register, đổi token có xoay vòng + phát hiện dùng lại (§3.4), logout thu hồi (§3.3), đổi mật khẩu thu hồi mọi token (§4.2), access token mang `role` và sống 15 phút, filter không hỏi DB, job hằng ngày xoá token quá hạn (§3.4) | — |
 | Bảo vệ endpoint | ✅ Phân quyền theo nhóm + `STATELESS` | Thêm rule khi có endpoint mới |
 | JWT secret, mật khẩu DB | ✅ `application.properties` chỉ ghi `${JWT_SECRET}` / `${DB_PASSWORD}`, không có giá trị mặc định — thiếu thì app không khởi động và báo tên biến. Giá trị lấy từ biến môi trường, hoặc file `BE/.env` (không commit, mẫu ở `BE/.env.example`). Secret cũ còn trong lịch sử git không ký được token nữa: thử ký token ADMIN bằng nó → `401 token-invalid` | — |
-| Schema DB | ✅ Flyway: `V1__baseline.sql` dựng 8 bảng với tên ràng buộc tường minh, Hibernate chỉ `validate`; dữ liệu mẫu là migration riêng chỉ chạy ở profile `demo` (`DATABASE_DESIGN.md` mục 9) | Đổi schema = thêm file migration mới |
-| Entity & DTO | ✅ 8 entity khớp schema V1 (Hibernate `validate` lúc khởi động); mọi response là DTO (§2), không trả entity | — |
-| Phân loại hàng (`product_variants`) | 🟡 Contract xong: §2.3, §2.4, §2.6, §5.5, §7, §8, §9; thiết kế bảng ở `DATABASE_DESIGN.md` §3.9. BE và FE chưa cài (các dòng 🟡 ở §1.10) | Migration V2, entity, service, seed `V2_1`, màn chọn phân loại ở FE |
-| Entity CartItem | ✅ Entity + 5 endpoint, `UNIQUE(user_id, product_id)`, quyền sở hữu ở tầng service | — |
+| Schema DB | ✅ Flyway: `V1__baseline.sql` dựng 8 bảng với tên ràng buộc tường minh, `V2__product_variants.sql` thêm `product_variants` và chuyển dữ liệu có sẵn sang đó, Hibernate chỉ `validate`; dữ liệu mẫu là migration riêng chỉ chạy ở profile `demo` (`DATABASE_DESIGN.md` mục 9) | Đổi schema = thêm file migration mới |
+| Entity & DTO | ✅ 9 entity khớp schema sau V2 (Hibernate `validate` lúc khởi động); mọi response là DTO (§2), không trả entity | — |
+| Phân loại hàng (`product_variants`) | 🟡 BE: migration V2 chuyển sản phẩm, giỏ, đơn có sẵn sang phân loại mặc định (`VariantMigrationIT`); giỏ, đặt hàng, trừ và hoàn kho theo phân loại, khoá theo `(product_id, variant_id)` có test mua chéo song song (`StockConcurrencyIT`); `POST /api/admin/products` nhận `variants[]`. FE chưa nối (⁸ ở §1.10) | `PUT` sản phẩm thêm, bỏ, dựng lại phân loại (§5.5); seed `V2_1` có sản phẩm nhiều phân loại; màn chọn phân loại ở FE |
+| Entity CartItem | ✅ Entity + 5 endpoint, `UNIQUE(user_id, variant_id)`, quyền sở hữu ở tầng service | — |
 | Entity Order / OrderItem | ✅ Entity + 4 endpoint §8, có test chạy song song (`StockConcurrencyIT`, `DATABASE_DESIGN.md` §5) | — |
 | Máy trạng thái đơn | ✅ `PUT /api/admin/orders/{id}/status`: đủ 25 cặp chuyển, huỷ thì hoàn kho, COD giao xong thành `PAID`, khoá chung dòng với khách huỷ (§9.1) | — |
 | API quản trị | ✅ Đơn hàng, user, danh mục, sản phẩm, upload ảnh | — |
 | Dọn giỏ khi gỡ sản phẩm | ✅ `ProductDeletedEvent` → `CartService.onProductDeleted`, một câu `DELETE`, cùng transaction (§5.3) | — |
 | Upload ảnh | ✅ `MultipartFile`, kiểm magic number, tên UUID, tối đa 1MB → `413`, phục vụ ở `/images/**` (§9.4) | File không dùng tới vẫn nằm trên đĩa; chuyển object storage khi chạy nhiều server |
 | Phân trang / lọc | ✅ `GET /api/products` (`Pageable` + `Specification`), `GET /api/orders` và `GET /api/admin/orders` (`Pageable` + lọc `status`), `GET /api/admin/users` | — |
-| Tranh chấp ràng buộc `UNIQUE` | ✅ Hai request cùng lúc cùng đụng một `UNIQUE` (`users.email`, `categories.name`, `cart_items(user_id, product_id)`, `orders.order_code`): request đến sau nhận `409`, thử lại là đúng; các vi phạm ràng buộc khác vẫn `500` (§1.6) | — |
-| Kiểm thử tự động | ✅ BE: test tích hợp gọi HTTP thật trên MySQL do Testcontainers dựng (`*IT`, `./mvnw verify`) — migration và seed, xác thực, refresh token kể cả đổi song song, phân quyền hai tầng, máy trạng thái đơn, tồn kho và huỷ đơn song song; test đơn vị cho 25 cặp chuyển trạng thái. FE: Vitest cho hàm tiện ích, luật validate, cache khi đăng xuất. E2E: Playwright một luồng mua hàng trên hệ thống dựng bằng Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E mới có luồng mua hàng chính |
+| Tranh chấp ràng buộc `UNIQUE` | ✅ Hai request cùng lúc cùng đụng một `UNIQUE` (`users.email`, `categories.name`, `cart_items(user_id, variant_id)`, `orders.order_code`): request đến sau nhận `409`, thử lại là đúng; các vi phạm ràng buộc khác vẫn `500` (§1.6) | — |
+| Kiểm thử tự động | ✅ BE: test tích hợp gọi HTTP thật trên MySQL do Testcontainers dựng (`*IT`, `./mvnw verify`) — migration và seed (kể cả chuyển dữ liệu của V2), xác thực, refresh token kể cả đổi song song, phân quyền hai tầng, máy trạng thái đơn, tồn kho và huỷ đơn song song, mua chéo hai sản phẩm nhiều phân loại; test đơn vị cho 25 cặp chuyển trạng thái. FE: Vitest cho hàm tiện ích, luật validate, cache khi đăng xuất. E2E: Playwright một luồng mua hàng trên hệ thống dựng bằng Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E mới có luồng mua hàng chính |
 
 ---
 

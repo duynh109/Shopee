@@ -14,7 +14,7 @@ e2e/                 Playwright, chạy trên hệ thống dựng bằng compose
 | File | Nội dung |
 |---|---|
 | `docs/API_SPEC.md` | Contract API giữa BE và FE. **§1.10 là bảng quyền chính thức**: cả 29 endpoint, ai gọi được, đã làm chưa, và **màn FE nào gọi tới** kèm route của màn đó. §10 là tình trạng hiện thực từng hạng mục. §12 ghi cách FE nối với API. |
-| `docs/DATABASE_DESIGN.md` | Schema v1 (8 bảng) và lý do đằng sau từng quyết định; mục 9 là Flyway và dữ liệu mẫu |
+| `docs/DATABASE_DESIGN.md` | Schema (9 bảng) và lý do đằng sau từng quyết định; mục 9 là Flyway và dữ liệu mẫu |
 | `docs/SYSTEM_DESIGN.md` | Lộ trình mở rộng khi lượng truy cập tăng |
 
 ## Trạng thái

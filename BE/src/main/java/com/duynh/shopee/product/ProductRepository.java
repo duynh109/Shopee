@@ -29,19 +29,15 @@ public interface ProductRepository extends JpaRepository<Product, Long>, JpaSpec
     @Query("UPDATE Product p SET p.view = p.view + 1 WHERE p.id = :id")
     void increaseView(@Param("id") Long id);
 
+    /**
+     * Cộng số đã bán khi có người mua. Trả 0 = sản phẩm vừa bị gỡ (@SQLRestriction cũng chèn
+     * deleted_at IS NULL vào câu UPDATE này) — người gọi phải coi đó là lỗi, không thì tạo đơn cho hàng đã gỡ.
+     */
     @Modifying
-    @Query("""
-            UPDATE Product p
-            SET p.quantity = p.quantity - :qty, p.sold = p.sold + :qty
-            WHERE p.id = :id AND p.quantity >= :qty
-            """)
-    int decreaseStock(@Param("id") Long id, @Param("qty") int qty);
+    @Query("UPDATE Product p SET p.sold = p.sold + :qty WHERE p.id = :id")
+    int increaseSold(@Param("id") Long id, @Param("qty") int qty);
 
     @Modifying
-    @Query("""
-            UPDATE Product p
-            SET p.quantity = p.quantity + :qty, p.sold = p.sold - :qty
-            WHERE p.id = :id
-            """)
-    int increaseStock(@Param("id") Long id, @Param("qty") int qty);
+    @Query("UPDATE Product p SET p.sold = p.sold - :qty WHERE p.id = :id")
+    int decreaseSold(@Param("id") Long id, @Param("qty") int qty);
 }

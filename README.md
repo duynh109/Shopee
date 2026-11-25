@@ -77,7 +77,7 @@ Toàn bộ thiết kế nằm trong `docs/` và khớp với code hiện tại:
 | File | Nội dung |
 |---|---|
 | [`docs/API_SPEC.md`](docs/API_SPEC.md) | Contract API giữa hai nửa. Mục **1.10** là bảng tổng hợp cả 29 endpoint: ai gọi được (công khai / đã đăng nhập / ADMIN), đã làm chưa, và màn frontend nào gọi tới kèm route của màn đó |
-| [`docs/DATABASE_DESIGN.md`](docs/DATABASE_DESIGN.md) | Schema 8 bảng, kèm lý do đằng sau từng quyết định (vì sao giỏ hàng không lưu giá, vì sao đơn hàng phải snapshot, vì sao chưa làm biến thể sản phẩm) |
+| [`docs/DATABASE_DESIGN.md`](docs/DATABASE_DESIGN.md) | Schema 9 bảng, kèm lý do đằng sau từng quyết định (vì sao giỏ hàng không lưu giá, vì sao đơn hàng phải snapshot, vì sao phân loại hàng chỉ một tầng) |
 | [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) | Lộ trình mở rộng khi lượng truy cập tăng — chưa cần cho phiên bản hiện tại |
 
 Vài quyết định thiết kế đáng chú ý ở backend:
@@ -136,7 +136,7 @@ cp .env.example .env    # rồi điền DB_PASSWORD và JWT_SECRET — cách t�
 ./mvnw spring-boot:run
 ```
 
-Lần chạy đầu, app tự tạo database `shopee_db`, rồi **Flyway** dựng 8 bảng và nạp dữ liệu mẫu. Không cần chạy
+Lần chạy đầu, app tự tạo database `shopee_db`, rồi **Flyway** dựng 9 bảng và nạp dữ liệu mẫu. Không cần chạy
 câu SQL nào bằng tay.
 
 Secret không nằm trong `application.properties`: file đó chỉ ghi `${JWT_SECRET}` và `${DB_PASSWORD}`, giá trị

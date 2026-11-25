@@ -11,7 +11,8 @@ import com.duynh.shopee.support.IntegrationTest;
 import com.duynh.shopee.support.TestApi;
 
 /**
- * Bật profile demo trên một DB trống: Flyway chạy schema (1) rồi dữ liệu mẫu (1.1), và dữ liệu đó dùng được thật.
+ * Bật profile demo trên một DB trống: Flyway chạy schema (1), dữ liệu mẫu (1.1), rồi chuyển sang phân loại hàng (2),
+ * và dữ liệu đó dùng được thật.
  * Đổi profile nên lớp này có context riêng, container riêng — dữ liệu mẫu không lẫn với dữ liệu của test khác.
  */
 @ActiveProfiles("demo")
@@ -20,13 +21,13 @@ class SeedMigrationIT extends IntegrationTest {
     @Test
     void chayDuSchemaVaDuLieuMau() {
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank",
-                String.class)).containsExactly("1", "1.1");
+                String.class)).containsExactly("1", "1.1", "2");
     }
 
     @Test
     void soDongDungNhuDuLieuMau() {
-        Map<String, Integer> expected = Map.of("users", 4, "categories", 12, "products", 69, "product_images", 207,
-                "orders", 8, "order_items", 13, "cart_items", 5);
+        Map<String, Integer> expected = Map.of("users", 4, "categories", 12, "products", 69, "product_variants", 69,
+                "product_images", 207, "orders", 8, "order_items", 13, "cart_items", 5);
         expected.forEach((table, rows) -> assertThat(
                 jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).as(table).isEqualTo(rows));
     }

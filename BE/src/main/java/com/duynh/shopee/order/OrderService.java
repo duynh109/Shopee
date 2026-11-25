@@ -57,9 +57,9 @@ public class OrderService {
         // Bước 1–2: dòng giỏ của chính mình, sản phẩm còn bán. Thiếu dòng nào → 404
         List<CartItem> cartItems = cartService.getItemsForCheckout(ids, user.getId());
 
-        // Bước 3: trừ kho từng món. Món nào không đủ → 409 và huỷ cả đơn
+        // Bước 3: trừ kho từng phân loại, theo thứ tự (product id, variant id) của câu đọc giỏ. Không đủ → 409, huỷ cả đơn
         for (CartItem ci : cartItems) {
-            productService.decreaseStock(ci.getProduct(), ci.getQuantity());
+            productService.decreaseStock(ci.getVariant(), ci.getQuantity());
         }
 
         // Bước 4–6: tạo đơn và chép tên/giá/ảnh vào từng dòng. Tổng tiền do
@@ -67,7 +67,7 @@ public class OrderService {
         Order order = new Order(user, generateOrderCode(), request.recipientName(), request.recipientPhone(),
                 request.shippingAddress(), request.paymentMethod(), request.note(), SHIPPING_FEE);
         for (CartItem ci : cartItems) {
-            order.addItem(new OrderItem(ci.getProduct(), ci.getQuantity()));
+            order.addItem(new OrderItem(ci.getVariant(), ci.getQuantity()));
         }
         orderRepository.save(order);
 
@@ -155,7 +155,7 @@ public class OrderService {
     private void restock(Order order) {
         // Trả lại kho từng món. Không cần check số lượng vì đơn đã trừ kho thành công
         for (OrderItem item : order.getOrderItems()) {
-            productService.increaseStock(item.getProduct().getId(), item.getQuantity());
+            productService.increaseStock(item.getVariant().getId(), item.getProduct().getId(), item.getQuantity());
         }
     }
 
