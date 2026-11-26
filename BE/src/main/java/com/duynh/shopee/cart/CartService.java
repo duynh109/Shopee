@@ -13,6 +13,7 @@ import com.duynh.shopee.exception.NotFoundException;
 import com.duynh.shopee.product.ProductDeletedEvent;
 import com.duynh.shopee.product.ProductService;
 import com.duynh.shopee.product.ProductVariant;
+import com.duynh.shopee.product.VariantsRemovedEvent;
 import com.duynh.shopee.user.User;
 import com.duynh.shopee.user.UserService;
 
@@ -121,5 +122,14 @@ public class CartService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void onProductDeleted(ProductDeletedEvent event) {
         cartItemRepository.deleteByProductId(event.productId());
+    }
+
+    // Như onProductDeleted: Spring gọi khi ProductService.updateProduct bỏ phân loại, cùng transaction với việc sửa
+    // sản phẩm. Không bật clearAutomatically ở câu DELETE: nó xoá persistence context trước khi các thay đổi của
+    // sản phẩm (deleted_at của phân loại, giá mới...) kịp ghi xuống DB.
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onVariantsRemoved(VariantsRemovedEvent event) {
+        cartItemRepository.deleteByVariantIdIn(event.variantIds());
     }
 }

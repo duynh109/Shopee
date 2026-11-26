@@ -57,7 +57,7 @@ class StockConcurrencyIT extends IntegrationTest {
         long a1 = api.variantIds(a).get(0);
         long b1 = api.variantIds(b).get(0);
         long b2 = api.variantIds(b).get(1);
-        long a2 = api.addVariant(a, "A2", 100);
+        long a2 = api.addVariant(admin, a, "A2", 100);
         assertThat(List.of(a1, b1, b2, a2)).isSorted();
 
         int buyersCount = 20;

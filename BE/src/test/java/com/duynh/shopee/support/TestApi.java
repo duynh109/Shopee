@@ -1,6 +1,7 @@
 package com.duynh.shopee.support;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -141,17 +142,54 @@ public class TestApi {
     }
 
     /**
-     * Thêm một phân loại vào sản phẩm đã có, trả về id của nó. Dùng để có id phân loại xen kẽ giữa hai sản phẩm
-     * (phân loại của sản phẩm cũ có id lớn hơn của sản phẩm mới) — điều kiện để thử thứ tự khoá ở DATABASE_DESIGN.md §5.
-     * shortcut: PUT chưa thêm được phân loại (bước T5 của 2.2), nên tạm chèn bằng SQL; có T5 thì đổi sang gọi PUT.
+     * Một phần tử của variants[] trong body PUT sản phẩm. `id` null = thêm mới (hoặc dựng lại dòng đã gỡ cùng tên).
+     * Dùng HashMap vì Map.of không nhận giá trị null.
      */
-    public long addVariant(long productId, String name, int stock) {
-        jdbc.update("""
-                INSERT INTO product_variants (product_id, name, price, quantity, sort_order, created_at, updated_at)
-                SELECT ?, ?, 100000, ?, MAX(sort_order) + 1, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)
-                FROM product_variants WHERE product_id = ?""", productId, name, stock, productId);
-        return jdbc.queryForObject("SELECT id FROM product_variants WHERE product_id = ? AND name = ?", Long.class,
-                productId, name);
+    public static Map<String, Object> variant(Long id, String name, int price, int quantity) {
+        Map<String, Object> v = new HashMap<>();
+        v.put("id", id);
+        v.put("name", name);
+        v.put("price", price);
+        v.put("quantity", quantity);
+        return v;
+    }
+
+    /**
+     * Sửa sản phẩm, thay toàn bộ phân loại bằng `variants` (API_SPEC §5.5). Các field khác (tên, mô tả, ảnh, danh mục)
+     * chép lại từ GET, vì PUT ghi đè cả sản phẩm: bỏ trống là xoá.
+     */
+    public Response putVariants(Session admin, long productId, List<Map<String, Object>> variants) {
+        JsonNode product = get("/api/products/" + productId, null).expect(200).body();
+        List<String> images = new ArrayList<>();
+        product.get("images").forEach(url -> images.add(url.asString()));
+        Map<String, Object> body = new HashMap<>();
+        body.put("name", product.get("name").asString());
+        body.put("description", product.get("description").isNull() ? null : product.get("description").asString());
+        body.put("image", product.get("image").isNull() ? null : product.get("image").asString());
+        body.put("images", images);
+        body.put("categoryId", product.get("category").get("id").asString());
+        body.put("variants", variants);
+        return put("/api/admin/products/" + productId, body, admin);
+    }
+
+    /**
+     * Thêm một phân loại (giá 100.000₫, còn `stock` cái) vào sản phẩm đã có, giữ nguyên các phân loại đang có; trả về
+     * id phân loại mới. Dùng để có id phân loại xen kẽ giữa hai sản phẩm — điều kiện để thử thứ tự khoá ở
+     * DATABASE_DESIGN.md §5.
+     */
+    public long addVariant(Session admin, long productId, String name, int stock) {
+        List<Map<String, Object>> variants = new ArrayList<>();
+        for (JsonNode v : get("/api/products/" + productId, null).expect(200).body().get("variants")) {
+            variants.add(variant(Long.parseLong(v.get("id").asString()), v.get("name").asString(),
+                    v.get("price").asInt(), v.get("quantity").asInt()));
+        }
+        variants.add(variant(null, name, 100_000, stock));
+        for (JsonNode v : putVariants(admin, productId, variants).expect(200).body().get("variants")) {
+            if (v.get("name").asString().equals(name)) {
+                return Long.parseLong(v.get("id").asString());
+            }
+        }
+        throw new AssertionError("Không thấy phân loại " + name + " trong response");
     }
 
     /** Id các phân loại còn bán của sản phẩm, theo thứ tự hiển thị. */
@@ -208,9 +246,15 @@ public class TestApi {
         return post("/api/orders", body, user);
     }
 
-    /** Mua `quantity` cái của sản phẩm: thêm vào giỏ rồi đặt ngay; trả về id đơn. */
+    /** Mua `quantity` cái của sản phẩm không có phân loại: thêm vào giỏ rồi đặt ngay; trả về id đơn. */
     public long buy(Session user, long productId, int quantity) {
         long cartItemId = addToCart(user, productId, quantity);
+        return id(placeOrder(user, List.of(cartItemId)).expect(201));
+    }
+
+    /** Như {@link #buy} nhưng theo phân loại. */
+    public long buyVariant(Session user, long variantId, int quantity) {
+        long cartItemId = addVariantToCart(user, variantId, quantity);
         return id(placeOrder(user, List.of(cartItemId)).expect(201));
     }
 

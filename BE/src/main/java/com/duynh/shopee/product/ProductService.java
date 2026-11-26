@@ -1,6 +1,8 @@
 package com.duynh.shopee.product;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -97,31 +99,103 @@ public class ProductService {
     }
 
     /**
-     * PUT ghép phân loại theo id (§5.5). Mới làm nhánh "có id → sửa".
-     * shortcut: thêm phân loại mới, bỏ phân loại, dựng lại phân loại đã gỡ đang trả 422 — làm ở bước T5 của 2.2.
+     * PUT thay toàn bộ phân loại, ghép theo id (API_SPEC §5.5):
+     * - phần tử có id → sửa phân loại đó;
+     * - phần tử không có id → dựng lại phân loại đã gỡ cùng tên nếu có, không thì thêm mới;
+     * - phân loại còn sống mà không có mặt trong mảng → gỡ (xoá mềm), giỏ hàng trỏ tới nó bị dọn.
+     *
+     * Ghi làm hai nhịp, vì MySQL kiểm UNIQUE(product_id, name) ngay ở từng câu UPDATE/INSERT chứ không đợi cuối
+     * transaction. Ví dụ đổi chéo "Đỏ"↔"Xanh": câu UPDATE đầu tiên đổi "Đỏ" thành "Xanh" trong khi dòng kia vẫn tên
+     * "Xanh" → trùng → 409. Nên:
+     * 1. Nhường tên: dòng sắp đổi tên, và dòng không còn dùng nữa mà đang giữ một tên sắp được dùng, đổi sang tên tạm
+     *    (không trùng được vì chứa id) rồi flush xuống DB.
+     * 2. Ghi giá trị thật.
      */
     private void updateVariants(Product product, List<VariantRequest> requests) {
         Map<Long, ProductVariant> live = product.getVariants().stream()
                 .collect(Collectors.toMap(ProductVariant::getId, Function.identity()));
-        Set<Long> seen = new HashSet<>();
+        // Dòng đã gỡ chỉ đọc được bằng native SQL: @SQLRestriction giấu chúng khỏi mọi câu JPQL.
+        Map<String, ProductVariant> deletedByName = variantRepository.findDeletedByProductId(product.getId()).stream()
+                .collect(Collectors.toMap(v -> nameKey(v.getName()), Function.identity()));
+
+        // Mỗi phần tử ứng với dòng nào; null = thêm dòng mới.
+        List<ProductVariant> targets = new ArrayList<>();
+        Set<Long> kept = new HashSet<>();
         for (int i = 0; i < requests.size(); i++) {
             VariantRequest request = requests.get(i);
-            String key = "variants[%d].id".formatted(i);
             if (request.id() == null) {
-                throw new FieldValidationException(key, "Chưa hỗ trợ thêm phân loại mới khi sửa sản phẩm");
+                targets.add(deletedByName.remove(nameKey(request.trimmedName())));
+                continue;
             }
             ProductVariant variant = live.get(request.id());
             // Id của phân loại khác sản phẩm, đã gỡ, hay không tồn tại đều không có trong `live` — cùng một lỗi.
-            if (variant == null || !seen.add(request.id())) {
-                throw new FieldValidationException(key, "Phân loại không thuộc sản phẩm này");
+            if (variant == null || !kept.add(request.id())) {
+                throw new FieldValidationException("variants[%d].id".formatted(i), "Phân loại không thuộc sản phẩm này");
             }
-            applyVariant(variant, request, i);
+            targets.add(variant);
         }
-        if (seen.size() != live.size()) {
-            throw new FieldValidationException("variants", "Chưa hỗ trợ bỏ phân loại khi sửa sản phẩm");
+        List<ProductVariant> removed = live.values().stream().filter(v -> !kept.contains(v.getId())).toList();
+
+        // Nhịp 1: nhường tên.
+        Set<String> finalNames = requests.stream().map(r -> nameKey(r.trimmedName())).collect(Collectors.toSet());
+        boolean renamed = false;
+        for (int i = 0; i < requests.size(); i++) {
+            ProductVariant target = targets.get(i);
+            if (target != null && !target.getName().equals(requests.get(i).trimmedName())) {
+                target.setName(temporaryName(target));
+                renamed = true;
+            }
+        }
+        for (ProductVariant unused : concat(removed, deletedByName.values())) {
+            if (finalNames.contains(nameKey(unused.getName()))) {
+                // Dòng đã gỡ bị đổi sang tên tạm thì về sau không còn được dựng lại theo tên nữa — chấp nhận được:
+                // đơn cũ hiện tên phân loại từ cột snapshot variant_name, không đọc từ dòng này.
+                unused.setName(temporaryName(unused));
+                renamed = true;
+            }
+        }
+        if (renamed) {
+            productRepository.flush();
+        }
+
+        // Nhịp 2: ghi giá trị thật.
+        Instant now = Instant.now();
+        for (ProductVariant variant : removed) {
+            variant.setDeletedAt(now);
+            product.getVariants().remove(variant); // response không được có nó; dòng vẫn còn dưới DB
+        }
+        for (int i = 0; i < requests.size(); i++) {
+            ProductVariant target = targets.get(i);
+            if (target == null) {
+                target = new ProductVariant();
+                product.addVariant(target);
+            } else if (target.getDeletedAt() != null) {
+                target.setDeletedAt(null); // dựng lại: giữ id cũ, ghi giá và kho mới ở applyVariant
+                product.addVariant(target);
+            }
+            applyVariant(target, requests.get(i), i);
         }
         // @OrderBy chỉ sắp lúc nạp từ DB; list trong bộ nhớ vẫn theo thứ tự cũ, response dựng từ nó thì sai thứ tự.
         product.getVariants().sort(Comparator.comparingInt(ProductVariant::getSortOrder));
+
+        if (!removed.isEmpty()) {
+            eventPublisher.publishEvent(new VariantsRemovedEvent(removed.stream().map(ProductVariant::getId).toList()));
+        }
+    }
+
+    private static String nameKey(String name) {
+        return name.toLowerCase(Locale.ROOT);
+    }
+
+    /** Tên tạm: kí tự điều khiển U+0001 (không gõ được từ bàn phím) + id của chính dòng, nên không trùng tên nào. */
+    private static String temporaryName(ProductVariant variant) {
+        return "\u0001" + variant.getId();
+    }
+
+    private static List<ProductVariant> concat(List<ProductVariant> a, Collection<ProductVariant> b) {
+        List<ProductVariant> all = new ArrayList<>(a);
+        all.addAll(b);
+        return all;
     }
 
     private static void applyVariant(ProductVariant variant, VariantRequest request, int sortOrder) {

@@ -73,4 +73,9 @@ public interface CartItemRepository extends JpaRepository<CartItem, Long> {
                         WHERE ci.variant.id IN (SELECT v.id FROM ProductVariant v WHERE v.product.id = :productId)
                         """)
         int deleteByProductId(@Param("productId") Long productId);
+
+        /** Xoá mọi dòng giỏ trỏ tới các phân loại vừa bị admin bỏ, của mọi user (API_SPEC §5.5). */
+        @Modifying
+        @Query("DELETE FROM CartItem ci WHERE ci.variant.id IN :variantIds")
+        int deleteByVariantIdIn(@Param("variantIds") List<Long> variantIds);
 }

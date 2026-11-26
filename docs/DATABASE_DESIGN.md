@@ -666,6 +666,11 @@ thật được (mục 4.3). Admin bỏ một phân loại khỏi sản phẩm t
 ghi giá và kho mới) thay vì chèn dòng mới — dòng mới sẽ đụng `UNIQUE`. Câu tìm dòng cũ phải là native SQL, vì
 `@SQLRestriction` giấu nó khỏi JPQL (cùng lối thoát ở mục 4.3).
 
+`UNIQUE` còn được kiểm ở **từng câu lệnh**, không đợi cuối transaction. Admin đổi chéo "Đỏ"↔"Xanh" trong một lần lưu
+thì câu `UPDATE` đầu tiên đã tạo ra hai dòng cùng tên "Xanh" → lỗi, dù sau câu thứ hai mọi thứ lại hợp lệ. Nên
+`ProductService` ghi hai nhịp: đổi các dòng cần nhường tên sang tên tạm (kí tự U+0001 + id, không thể trùng) rồi
+flush, sau đó mới ghi tên thật (`API_SPEC.md` §5.5).
+
 **Không có cột `sold` ở đây.** Trang sản phẩm và việc sắp theo "bán chạy" chỉ cần tổng của cả sản phẩm, nên
 `sold` ở lại `products` (mục 4.2). Chưa màn nào cần số đã bán theo từng phân loại.
 

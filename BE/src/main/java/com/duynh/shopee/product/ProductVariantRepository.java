@@ -1,5 +1,6 @@
 package com.duynh.shopee.product;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -21,6 +22,14 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
             WHERE v.id = :id
             """)
     Optional<ProductVariant> findWithProductById(@Param("id") Long id);
+
+    /**
+     * Phân loại đã gỡ của sản phẩm, để admin thêm lại cùng tên thì dựng lại dòng cũ (API_SPEC §5.5). Phải là native
+     * SQL: câu JPQL nào trên ProductVariant cũng bị @SQLRestriction chèn "deleted_at IS NULL" nên không bao giờ thấy chúng.
+     */
+    @Query(value = "SELECT * FROM product_variants WHERE product_id = :productId AND deleted_at IS NOT NULL",
+            nativeQuery = true)
+    List<ProductVariant> findDeletedByProductId(@Param("productId") Long productId);
 
     /** Đọc và ghi trong một câu nguyên tử; trả 0 = không đủ hàng, hoặc phân loại vừa bị gỡ (§5 cách 1). */
     @Modifying
