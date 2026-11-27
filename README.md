@@ -151,7 +151,7 @@ API chạy ở `http://localhost:8081`. Ảnh upload lưu ở `BE/uploads/` (tí
 Schema nằm trong các file migration ở `BE/src/main/resources/db/migration`, chạy lúc
 app khởi động; Hibernate chỉ kiểm entity có khớp schema không (`docs/DATABASE_DESIGN.md` mục 9). Dữ liệu mẫu là
 migration riêng ở `db/seed`, chỉ chạy khi bật profile `demo` — `./mvnw spring-boot:run` và `docker compose` tự
-bật nó; chạy thẳng file jar thì không. Dữ liệu gồm 12 danh mục, 69 sản phẩm (207 ảnh nằm sẵn trong
+bật nó; chạy thẳng file jar thì không. Dữ liệu gồm 12 danh mục, 69 sản phẩm (4 trong số đó có nhiều phân loại: size, dung lượng, đời máy, màu × size; 207 ảnh nằm sẵn trong
 `BE/src/main/resources/seed/images`, lấy từ bộ dữ liệu mẫu miễn phí DummyJSON), 8 đơn ở đủ các trạng thái và 5
 món trong giỏ. Tài khoản, mật khẩu đều là `123456`: `admin@shopeeclone.vn` (ADMIN), `an.nguyen@gmail.com`,
 `linh.tran@gmail.com`, `minh.le@gmail.com`.

@@ -1064,9 +1064,10 @@ vào bảng `flyway_schema_history`. Nhờ vậy mọi DB — máy dev, containe
 - **Hibernate chỉ kiểm, không tạo** (`ddl-auto=validate`): entity lệch bảng hay cột thì app không khởi động.
   Nó không kiểm index hay `CHECK` (bẫy ở mục 3.6).
 - **Dữ liệu mẫu tách khỏi schema**, nằm ở `db/seed` (`V1_1__demo_data.sql`: tài khoản, danh mục, sản phẩm, đơn
-  ở đủ trạng thái) và `V2_1__demo_variants.sql` (vài sản phẩm có phân loại thật để demo). Chỉ profile `demo` thêm
+  ở đủ trạng thái) và `V2_1__demo_variants.sql` (biến 4 sản phẩm có sẵn thành sản phẩm nhiều phân loại: size áo, dung lượng điện
+  thoại có bản hết hàng, đời máy của ốp lưng, màu × size giày với ảnh riêng từng màu). Chỉ profile `demo` thêm
   thư mục đó vào `spring.flyway.locations`, nên môi trường không bật profile chỉ có schema. Seed ghi `${image-base-url}` thay cho địa chỉ ảnh; Flyway thay bằng
-  `app.upload.public-url` lúc chạy. Version xen kẽ: seed của schema V1 là 1.1, của V2 sẽ là 2.1. File ảnh của
+  `app.upload.public-url` lúc chạy. Version xen kẽ: seed của schema V1 là 1.1, của V2 là 2.1. File ảnh của
   dữ liệu mẫu nằm trong jar (`src/main/resources/seed/images`); profile `demo` đặt
   `app.upload.seed-images-location` để `WebConfig` tìm ảnh ở đó khi thư mục upload không có. `./mvnw
   spring-boot:run` tự bật `demo` (thuộc tính `spring-boot.run.profiles` trong `pom.xml`), `docker-compose.yml`
@@ -1075,7 +1076,7 @@ vào bảng `flyway_schema_history`. Nhờ vậy mọi DB — máy dev, containe
 ### Migration V2: chuyển dữ liệu đang có sang phân loại
 
 Flyway chạy theo version: `1` → `1.1` (seed) → `2` → `2.1` (seed). Nên ở DB demo, V2 phải **chuyển cả dữ liệu
-mẫu** của 1.1 — 69 sản phẩm, giỏ hàng và đơn hàng — sang dạng mới, rồi 2.1 mới thêm sản phẩm có phân loại. Ở DB
+mẫu** của 1.1 — 69 sản phẩm, giỏ hàng và đơn hàng — sang dạng mới, rồi 2.1 mới biến vài sản phẩm trong số đó thành sản phẩm nhiều phân loại. Ở DB
 không có seed, V2 chạy trên bảng rỗng, các câu chuyển dữ liệu không đụng dòng nào.
 
 Thứ tự trong file, mỗi bước dựa vào bước trước:

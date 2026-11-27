@@ -61,7 +61,7 @@ thì cập nhật cột "Màn FE" ở §1.10 cùng lúc.
   = thêm file `V<n>__mo_ta.sql` mới (kèm sửa entity), **không bao giờ sửa file đã chạy**: checksum lệch thì app
   không khởi động. `validate` bắt entity lệch bảng/cột/kiểu, nhưng **không** kiểm index hay `CHECK` — thêm giá trị
   enum mà quên migration `DROP/ADD CHECK` thì chỉ lỗi `500` lúc ghi (`docs/DATABASE_DESIGN.md` §3.6).
-- **Dữ liệu mẫu là migration riêng ở `db/seed`, chỉ chạy ở profile `demo`** (version xen kẽ: `V1_1`, sau này
+- **Dữ liệu mẫu là migration riêng ở `db/seed`, chỉ chạy ở profile `demo`** (version xen kẽ: `V1_1`,
   `V2_1`...). `./mvnw spring-boot:run` tự bật `demo` (thuộc tính `spring-boot.run.profiles` trong `pom.xml`);
   test tích hợp chạy không có profile, trừ `SeedMigrationIT`. DB dev đã nạp seed thì luôn chạy với `demo`: khi đã có `V2`, thiếu profile là
   Flyway báo migration 1.1 "not resolved locally" và app không khởi động. Seed viết `${image-base-url}` thay cho
