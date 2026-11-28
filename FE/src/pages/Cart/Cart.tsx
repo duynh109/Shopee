@@ -59,10 +59,11 @@ export default function Cart() {
   // Lọc theo cartItems chứ không tin thẳng checkedIds: dòng đã biến mất khỏi giỏ thì không còn được tính tiền
   const checkedItems = items.filter((item) => checkedIds.includes(item.id))
   const isAllChecked = items.length > 0 && checkedItems.length === items.length
-  const totalPrice = checkedItems.reduce((sum, item) => sum + item.product.price * item.quantity, 0)
-  // Sản phẩm không giảm giá (giá gốc null) thì không tiết kiệm được đồng nào, chứ không phải 0 - giá = số âm
+  // Giá lấy từ phân loại, không từ product: product.price là giá thấp nhất của cả sản phẩm (API_SPEC §2.4)
+  const totalPrice = checkedItems.reduce((sum, item) => sum + item.variant.price * item.quantity, 0)
+  // Phân loại không giảm giá (giá gốc null) thì không tiết kiệm được đồng nào, chứ không phải 0 - giá = số âm
   const totalSaved = checkedItems.reduce((sum, item) => {
-    const { priceBeforeDiscount, price } = item.product
+    const { priceBeforeDiscount, price } = item.variant
     return sum + (hasDiscount(priceBeforeDiscount, price) ? priceBeforeDiscount - price : 0) * item.quantity
   }, 0)
 
@@ -164,7 +165,7 @@ export default function Cart() {
                               <Link to={productPath} className='h-20 w-20 flex-shrink-0'>
                                 <img
                                   alt={item.product.name}
-                                  src={item.product.image}
+                                  src={item.variant.image ?? item.product.image}
                                   className='h-full w-full object-cover'
                                 />
                               </Link>
@@ -172,6 +173,9 @@ export default function Cart() {
                                 <Link to={productPath} className='line-clamp-2 text-black'>
                                   {item.product.name}
                                 </Link>
+                                {item.variant.name && (
+                                  <div className='mt-1 text-gray-500'>Phân loại: {item.variant.name}</div>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -180,17 +184,17 @@ export default function Cart() {
                           <div className='grid grid-cols-5 items-center'>
                             <div className='col-span-2'>
                               <div className='flex items-center justify-center'>
-                                {hasDiscount(item.product.priceBeforeDiscount, item.product.price) && (
+                                {hasDiscount(item.variant.priceBeforeDiscount, item.variant.price) && (
                                   <span className='mr-3 text-gray-300 line-through'>
-                                    ₫{formatCurrency(item.product.priceBeforeDiscount)}
+                                    ₫{formatCurrency(item.variant.priceBeforeDiscount)}
                                   </span>
                                 )}
-                                <span>₫{formatCurrency(item.product.price)}</span>
+                                <span>₫{formatCurrency(item.variant.price)}</span>
                               </div>
                             </div>
                             <div className='col-span-1'>
                               <QuantityController
-                                max={item.product.quantity}
+                                max={item.variant.quantity}
                                 value={draftQuantities[item.id] ?? item.quantity}
                                 classNameWrapper={isSaving ? 'pointer-events-none opacity-60' : ''}
                                 onIncrease={(value) => commitQuantity(item, value)}
@@ -200,7 +204,7 @@ export default function Cart() {
                               />
                             </div>
                             <div className='col-span-1'>
-                              <span className='text-orange'>₫{formatCurrency(item.product.price * item.quantity)}</span>
+                              <span className='text-orange'>₫{formatCurrency(item.variant.price * item.quantity)}</span>
                             </div>
                             <div className='col-span-1'>
                               <button

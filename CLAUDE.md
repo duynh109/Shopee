@@ -14,7 +14,7 @@ e2e/                 Playwright, chạy trên hệ thống dựng bằng compose
 | File | Nội dung |
 |---|---|
 | `docs/API_SPEC.md` | Contract API giữa BE và FE. **§1.10 là bảng quyền chính thức**: cả 29 endpoint, ai gọi được, đã làm chưa, và **màn FE nào gọi tới** kèm route của màn đó. §10 là tình trạng hiện thực từng hạng mục. §12 ghi cách FE nối với API. |
-| `docs/DATABASE_DESIGN.md` | Schema v1 (8 bảng) và lý do đằng sau từng quyết định; mục 9 là Flyway và dữ liệu mẫu |
+| `docs/DATABASE_DESIGN.md` | Schema (9 bảng) và lý do đằng sau từng quyết định; mục 9 là Flyway và dữ liệu mẫu |
 | `docs/SYSTEM_DESIGN.md` | Lộ trình mở rộng khi lượng truy cập tăng |
 
 ## Trạng thái
@@ -61,12 +61,15 @@ thì cập nhật cột "Màn FE" ở §1.10 cùng lúc.
   = thêm file `V<n>__mo_ta.sql` mới (kèm sửa entity), **không bao giờ sửa file đã chạy**: checksum lệch thì app
   không khởi động. `validate` bắt entity lệch bảng/cột/kiểu, nhưng **không** kiểm index hay `CHECK` — thêm giá trị
   enum mà quên migration `DROP/ADD CHECK` thì chỉ lỗi `500` lúc ghi (`docs/DATABASE_DESIGN.md` §3.6).
-- **Dữ liệu mẫu là migration riêng ở `db/seed`, chỉ chạy ở profile `demo`** (version xen kẽ: `V1_1`, sau này
+- **Dữ liệu mẫu là migration riêng ở `db/seed`, chỉ chạy ở profile `demo`** (version xen kẽ: `V1_1`,
   `V2_1`...). `./mvnw spring-boot:run` tự bật `demo` (thuộc tính `spring-boot.run.profiles` trong `pom.xml`);
   test tích hợp chạy không có profile, trừ `SeedMigrationIT`. DB dev đã nạp seed thì luôn chạy với `demo`: khi đã có `V2`, thiếu profile là
   Flyway báo migration 1.1 "not resolved locally" và app không khởi động. Seed viết `${image-base-url}` thay cho
   địa chỉ ảnh.
-- **FE: `priceBeforeDiscount` có thể `null`** (sản phẩm và dòng đơn hàng; `null` = không giảm giá). Dùng
+- **FE: giá, tồn kho, ảnh của một món lấy từ phân loại** (`variant` ở dòng giỏ, phần tử `variants[]` đã chọn), không
+  từ `product`: `product.price` là giá thấp nhất của cả sản phẩm, tính tiền theo nó là sai tiền. Phân loại tên `""` là
+  phân loại mặc định — không hiện ô chọn; ở dòng đơn hàng nó thành `variantName: null`.
+- **FE: `priceBeforeDiscount` có thể `null`** (sản phẩm, phân loại và dòng đơn hàng; `null` = không giảm giá). Dùng
   `hasDiscount()` ở `FE/src/utils/utils.ts` trước khi hiện giá gạch hay `-x%`: `formatCurrency(null)` ra `₫0` còn
   `rateSale` ra `-Infinity`.
 - **FE: upload file phải khai `Content-Type: multipart/form-data` ngay ở request.** Instance axios đặt sẵn

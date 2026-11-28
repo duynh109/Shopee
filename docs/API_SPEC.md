@@ -263,7 +263,7 @@ BE **luôn phải validate** dù FE đã validate (không bao giờ tin client):
 |---|---|---|
 | `email` | Bắt buộc, đúng định dạng email, độ dài 5–255 ¹ | `Email không hợp lệ` |
 | `password` | Bắt buộc, tối thiểu 6 kí tự, **tối đa 72 byte** ² | `Mật khẩu tối đa 72 kí tự` |
-| `quantity` | Số nguyên ≥ 1, ≤ tồn kho | `Số lượng vượt quá số lượng sản phẩm trong kho` |
+| `quantity` | Số nguyên ≥ 1, ≤ tồn kho của phân loại | `Số lượng vượt quá số lượng sản phẩm trong kho` |
 | `phone`, `recipientPhone` | Số Việt Nam dạng trong nước: `0` + 9–10 chữ số ³. `recipientPhone` bắt buộc khi đặt hàng | `Số điện thoại không hợp lệ` |
 
 ¹ `@Email` của Hibernate Validator còn tự áp giới hạn của RFC: phần trước `@` tối đa 64 kí tự.
@@ -334,18 +334,18 @@ Ba mức quyền dùng trong toàn bộ tài liệu này:
 | `GET` | `/api/users/me` | 🔒 Đã đăng nhập ² | ✅ | `Profile` | `/user/profile` |
 | `PUT` | `/api/users/me` | 🔒 Đã đăng nhập ² | ✅ | `Profile`, `ChangePassword` | `/user/profile`, `/user/password` |
 | `POST` | `/api/users/me/avatar` | 🔒 Đã đăng nhập ² | ✅ | `Profile` | `/user/profile` |
-| `GET` | `/api/products` | 🌐 Công khai | ✅ | `ProductList`, `ProductDetail` ⁵ | `/`, `/:nameId` |
-| `GET` | `/api/products/{id}` | 🌐 Công khai | ✅ | `ProductDetail` | `/:nameId` |
+| `GET` | `/api/products` | 🌐 Công khai | ✅ ⁸ | `ProductList`, `ProductDetail` ⁵ | `/`, `/:nameId` |
+| `GET` | `/api/products/{id}` | 🌐 Công khai | ✅ ⁸ | `ProductDetail` | `/:nameId` |
 | `GET` | `/api/categories` | 🌐 Công khai | ✅ | `ProductList` (thanh lọc) | `/` |
-| `GET` | `/api/cart` | 🔒 Đã đăng nhập ² | ✅ | `Cart`, `Checkout`, `Header` ⁷ | `/cart`, `/checkout` + mọi màn |
-| `POST` | `/api/cart/items` | 🔒 Đã đăng nhập ² | ✅ | `ProductDetail` (Thêm vào giỏ, Mua ngay) | `/:nameId` |
-| `PUT` | `/api/cart/items/{id}` | 🔒 Đã đăng nhập ² | ✅ | `Cart` (ô số lượng) | `/cart` |
+| `GET` | `/api/cart` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `Cart`, `Checkout`, `Header` ⁷ | `/cart`, `/checkout` + mọi màn |
+| `POST` | `/api/cart/items` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `ProductDetail` (Thêm vào giỏ, Mua ngay) | `/:nameId` |
+| `PUT` | `/api/cart/items/{id}` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `Cart` (ô số lượng) | `/cart` |
 | `DELETE` | `/api/cart/items/{id}` | 🔒 Đã đăng nhập ² | ✅ | `Cart` (xoá 1 dòng) | `/cart` |
 | `DELETE` | `/api/cart/items?ids=1,2,3` | 🔒 Đã đăng nhập ² | ✅ | `Cart` (xoá nhiều) | `/cart` |
-| `POST` | `/api/orders` | 🔒 Đã đăng nhập ² | ✅ | `Checkout` | `/checkout` |
-| `GET` | `/api/orders` | 🔒 Đã đăng nhập ² | ✅ | `Purchase` | `/user/purchase` |
-| `GET` | `/api/orders/{id}` | 🔒 Đã đăng nhập ² | ✅ | `PurchaseDetail` | `/user/purchase/:id` |
-| `PUT` | `/api/orders/{id}/cancel` | 🔒 Đã đăng nhập ² | ✅ | `Purchase`, `PurchaseDetail` (hộp thoại `CancelOrderDialog`) | `/user/purchase`, `/user/purchase/:id` |
+| `POST` | `/api/orders` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `Checkout` | `/checkout` |
+| `GET` | `/api/orders` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `Purchase` | `/user/purchase` |
+| `GET` | `/api/orders/{id}` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `PurchaseDetail` | `/user/purchase/:id` |
+| `PUT` | `/api/orders/{id}/cancel` | 🔒 Đã đăng nhập ² | ✅ ⁸ | `Purchase`, `PurchaseDetail` (hộp thoại `CancelOrderDialog`) | `/user/purchase`, `/user/purchase/:id` |
 | `POST` | `/api/admin/categories` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `PUT` | `/api/admin/categories/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `DELETE` | `/api/admin/categories/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
@@ -373,6 +373,10 @@ nên không thể đòi access token hợp lệ. Cả hai tự xác thực bằn
 một app riêng, không nhét vào FE người mua.
 
 ⁷ `Cart` gọi để hiển thị giỏ; `Checkout` đọc lại để lấy các dòng đã chọn; `Header` gọi để hiện con số trên icon giỏ hàng.
+
+⁸ Các màn này dùng phân loại hàng (§2.3 `variants[]`, §2.4 `variant`, §2.6 `variantId`/`variantName`): giá, tồn kho,
+ảnh của một món đọc từ phân loại, thêm vào giỏ gửi `variantId`. Số đo (số câu SQL, thời gian) trong phần mô tả các
+endpoint này là của dạng trước khi có phân loại, trừ chỗ ghi rõ đã đo lại.
 
 ² **Hai tầng kiểm tra, đừng lẫn lộn.** Cột này chỉ nói về tầng thứ nhất.
 
@@ -444,11 +448,14 @@ chưa đăng nhập không dò được API có những đường dẫn nào. C�
   ],
   "price": 79000,
   "priceBeforeDiscount": 129000,
-  "quantity": 138,
   "sold": 520,
   "view": 4141,
   "rating": 4.5,
   "description": "<p>Chất liệu cotton 100%...</p>",
+  "variants": [
+    { "id": "31", "name": "Trắng / M", "price": 79000, "priceBeforeDiscount": 129000, "quantity": 100, "image": null },
+    { "id": "32", "name": "Đen / M", "price": 89000, "priceBeforeDiscount": null, "quantity": 38, "image": "http://localhost:8081/images/ao-thun-den.jpg" }
+  ],
   "category": { "id": "1", "name": "Áo thun" },
   "createdAt": "2026-09-16T08:30:00.000Z",
   "updatedAt": "2026-09-16T08:30:00.000Z"
@@ -459,15 +466,31 @@ chưa đăng nhập không dò được API có những đường dẫn nào. C�
 |---|---|---|
 | `image` | Ảnh bìa | Admin **chọn** ảnh nào làm bìa — không phải `images[0]`, để đổi thứ tự album không làm đổi bìa |
 | `images[]` | Album ảnh | Slider ở trang chi tiết; nên chứa cả `image`. **Chỉ có ở dạng đầy đủ** |
-| `price` | Giá bán hiện tại | |
-| `priceBeforeDiscount` | Giá gốc | **`null` nếu sản phẩm không giảm giá** (cột DB cho phép NULL, admin được bỏ trống). BE không bắt buộc nó ≥ `price`. FE chỉ hiện giá gạch và % giảm khi có giá gốc **và** nó cao hơn `price`; % giảm = `(before - price) / before` |
-| `quantity` | Tồn kho | Dùng để chặn không cho mua quá số này |
+| `price` | **Giá thấp nhất** trong các phân loại của sản phẩm | Để danh sách hiện "từ ₫…" và lọc, sắp theo giá được mà không phải đọc phân loại. **Không phải giá của một món cụ thể**: giá của món nằm ở `variants[].price` (và ở `variant.price` trong giỏ, §2.4). Sản phẩm hết hàng ở phân loại rẻ nhất vẫn tính — giá này chỉ đổi khi admin lưu sản phẩm (`DATABASE_DESIGN.md` §3.9) |
+| `priceBeforeDiscount` | Giá gốc của chính phân loại có giá thấp nhất | **`null` nếu phân loại đó không giảm giá** (cột DB cho phép NULL, admin được bỏ trống). BE không bắt buộc nó ≥ `price`. FE chỉ hiện giá gạch và % giảm khi có giá gốc **và** nó cao hơn `price`; % giảm = `(before - price) / before` |
+| `variants[]` | Các phân loại, theo thứ tự admin xếp | **Chỉ có ở dạng đầy đủ**, luôn có ít nhất một phần tử. Xem "Variant" ngay dưới. Sản phẩm **không có** trường `quantity`: tồn kho nằm ở từng phân loại |
+| `sold` | Tổng đã bán của mọi phân loại | |
 | `rating` | Điểm trung bình 0–5 | v1 để số tĩnh, tính thật khi có `reviews` |
 | `description` | **HTML**, tối đa 10.000 kí tự | FE sanitize trước khi render. Giới hạn đếm theo `String.length()` của Java — emoji tính 2 — và vì sao là 10.000: `DATABASE_DESIGN.md` §3.3 |
 | `category` | Object lồng, không phải id | |
 
-**Dạng rút gọn** — trả ở `GET /api/products` (danh sách). Giống dạng đầy đủ nhưng **bỏ hai field
-nặng nhất**: `images[]` và `description`.
+**Variant** — một phân loại hàng, phần tử của `variants[]` (và field `variant` trong dòng giỏ, §2.4):
+
+```json
+{ "id": "31", "name": "Trắng / M", "price": 79000, "priceBeforeDiscount": 129000, "quantity": 100, "image": null }
+```
+
+| Field | Ý nghĩa | Ghi chú |
+|---|---|---|
+| `id` | Id phân loại, dạng string | Cái FE gửi lên khi thêm vào giỏ (§7.2) |
+| `name` | Tên hiển thị, kiểu `"Đỏ / M"` | **`""` (chuỗi rỗng) là phân loại mặc định** của sản phẩm không có phân loại: sản phẩm đó có đúng một phần tử và FE không hiện ô chọn. Sản phẩm có nhiều phân loại thì không phần tử nào rỗng |
+| `price`, `priceBeforeDiscount` | Giá của **riêng phân loại này** | Giá khách trả luôn lấy từ đây. `priceBeforeDiscount` có thể `null` như ở sản phẩm |
+| `quantity` | Tồn kho của phân loại | Dùng để chặn không cho mua quá số này; `0` là hết hàng — FE làm mờ phân loại đó |
+| `image` | Ảnh riêng của phân loại | `null` thì dùng `image` của sản phẩm |
+
+**Dạng rút gọn** — trả ở `GET /api/products` (danh sách). Giống dạng đầy đủ nhưng **bỏ ba field
+nặng nhất**: `images[]`, `description` và `variants[]`. Dạng rút gọn cũng **không có `quantity`**: danh sách không
+cần biết còn hàng hay không, và để trả được nó phải đọc phân loại của cả 20 sản phẩm.
 
 ```json
 {
@@ -476,7 +499,6 @@ nặng nhất**: `images[]` và `description`.
   "image": "http://localhost:8081/images/ao-thun-1.jpg",
   "price": 79000,
   "priceBeforeDiscount": 129000,
-  "quantity": 138,
   "sold": 520,
   "view": 4141,
   "rating": 4.5,
@@ -491,6 +513,8 @@ Vì sao tách hai dạng:
 - Một trang danh sách 20 thẻ sản phẩm chỉ cần **một** ảnh mỗi thẻ. Trả cả album nghĩa là phải nạp
   thêm bảng `product_images` cho cả 20 dòng, rồi gửi qua mạng một đống URL không màn nào hiển thị.
 - `description` là HTML mô tả dài, chỉ trang chi tiết mới render.
+- `variants[]` cần nạp thêm bảng `product_variants` cho cả trang; danh sách chỉ cần giá thấp nhất, và nó đã nằm
+  sẵn trong `price`.
 - Chính vì danh sách không đụng tới `images[]` mà cột `products.image` mới có lý do tồn tại
   (`DATABASE_DESIGN.md` §3.3). Nếu danh sách cũng trả album thì cột đó thành dư thừa.
 
@@ -506,16 +530,23 @@ Cả hai dạng đều giữ `createdAt`/`updatedAt`: màn quản trị cần bi
   "id": "3",
   "quantity": 2,
   "product": { "...": "Product dạng RÚT GỌN ở mục 2.3" },
+  "variant": { "id": "31", "name": "Trắng / M", "price": 79000, "priceBeforeDiscount": 129000, "quantity": 100, "image": null },
   "createdAt": "2026-09-16T08:30:00.000Z",
   "updatedAt": "2026-09-16T08:30:00.000Z"
 }
 ```
 
-**Không có field giá.** Giá luôn đọc từ `product.price` — giỏ hàng phản ánh giá hiện tại, sản phẩm giảm
-giá trong lúc còn trong giỏ thì khách được hưởng giá mới. Tổng tiền do FE tự tính từ `product.price × quantity`.
+**Không có field giá ở cấp dòng.** Giá luôn đọc từ **`variant.price`** — giỏ hàng phản ánh giá hiện tại, phân loại
+giảm giá trong lúc còn trong giỏ thì khách được hưởng giá mới. Tổng tiền do FE tự tính từ
+`variant.price × quantity`, tồn kho tối đa là `variant.quantity`.
 
-**`product` luôn có mặt, không bao giờ `null`.** Dòng giỏ hàng trỏ tới sản phẩm đã bị xoá mềm sẽ không
-xuất hiện trong response — xem §7.6. FE không cần xử lý trường hợp product rỗng.
+> **Cái bẫy:** `product.price` ở dòng giỏ là giá **thấp nhất của sản phẩm**, không phải giá của món này. Áo
+> "Đen / M" giá 89.000 nằm trong giỏ có `product.price = 79000`. Tính tiền theo `product.price` là sai tiền.
+
+`product` giữ lại để hiện tên, ảnh bìa và liên kết về trang sản phẩm.
+
+**`product` và `variant` luôn có mặt, không bao giờ `null`.** Dòng giỏ hàng trỏ tới sản phẩm hoặc phân loại đã
+bị xoá mềm sẽ không xuất hiện trong response — xem §7.6. FE không cần xử lý trường hợp rỗng.
 
 ### 2.5. Order — đơn hàng
 
@@ -565,7 +596,9 @@ Công thức: `totalAmount = subtotal + shippingFee - discount`. v1 để `shipp
 {
   "id": "9",
   "productId": "12",
+  "variantId": "31",
   "productName": "Áo thun nam cổ tròn",
+  "variantName": "Trắng / M",
   "productImage": "http://localhost:8081/images/ao-thun-1.jpg",
   "price": 79000,
   "priceBeforeDiscount": 129000,
@@ -573,8 +606,13 @@ Công thức: `totalAmount = subtotal + shippingFee - discount`. v1 để `shipp
 }
 ```
 
-Tên, ảnh và giá là **bản sao tại thời điểm đặt hàng**, không đọc động từ `products`. Giữ `productId` chỉ
-để có đường dẫn quay về trang sản phẩm. `priceBeforeDiscount` được sao nguyên từ sản phẩm nên cũng có thể là `null`.
+Tên sản phẩm, tên phân loại, ảnh và giá là **bản sao tại thời điểm đặt hàng**, không đọc động từ `products` hay
+`product_variants`. Giữ `productId` chỉ để có đường dẫn quay về trang sản phẩm. `priceBeforeDiscount` được sao
+nguyên từ phân loại nên cũng có thể là `null`.
+
+`variantName` là **`null`** khi món mua là phân loại mặc định (sản phẩm không có phân loại) — khác với `variants[].name`
+ở §2.3, nơi phân loại mặc định có tên `""`. `productImage` là ảnh riêng của phân loại nếu có, không thì ảnh bìa
+sản phẩm: đúng cái ảnh người mua đã thấy lúc chọn.
 
 ---
 
@@ -907,10 +945,14 @@ Dùng chung cho trang chủ, tìm kiếm, lọc, sắp xếp, phân trang — t�
 | `order` | enum | `desc` | `asc` \| `desc` |
 | `category` | string | — | Lọc theo id danh mục |
 | `name` | string | — | Từ khoá tìm kiếm (không phân biệt hoa thường) |
-| `priceMin` | int | — | Giá từ |
-| `priceMax` | int | — | Giá đến |
+| `priceMin` | int | — | Giá từ — so với **giá thấp nhất** của sản phẩm (§2.3) |
+| `priceMax` | int | — | Giá đến — so với **giá thấp nhất** của sản phẩm (§2.3) |
 | `ratingFilter` | int | — | Lọc sản phẩm có `rating >= giá trị này` (1–5) |
 | `exclude` | string | — | Loại trừ 1 product id (dùng cho mục "sản phẩm tương tự") |
+
+`priceMin`, `priceMax` và `sortBy=price` đều dùng `price` của sản phẩm, tức **giá thấp nhất** trong các phân loại
+(§2.3): lọc `priceMax=100000` giữ lại áo có phân loại từ 79.000 dù phân loại khác giá 150.000, đúng như Shopee
+lọc theo đầu dưới của khoảng giá. Danh sách không đọc bảng phân loại.
 
 **Tham số sai thì xử lý thế nào** — hai kiểu, cố ý khác nhau:
 
@@ -954,7 +996,7 @@ kiện `deleted_at IS NULL` không phải viết tay — `@SQLRestriction` trên
 
 **Màn FE:** `ProductDetail` — route `/:nameId`
 
-**Response `200`** — Product **dạng đầy đủ** ở mục 2.3 (có `images[]` và `description`).
+**Response `200`** — Product **dạng đầy đủ** ở mục 2.3 (có `images[]`, `description` và `variants[]`). Phân loại đã bị gỡ không có trong `variants[]`.
 
 **Response `404`**
 ```json
@@ -987,14 +1029,15 @@ Hệ quả nhìn thấy được:
 
 | | |
 |---|---|
-| `DELETE /api/admin/products/{id}` | `204`, dòng vẫn còn dưới DB; mọi dòng giỏ hàng trỏ tới nó bị xoá thật |
+| `DELETE /api/admin/products/{id}` | `204`, dòng vẫn còn dưới DB, các phân loại của nó cũng giữ nguyên; mọi dòng giỏ hàng của các phân loại đó bị xoá thật |
 | `GET /api/products/{id}` sau đó | `404` |
 | `PUT /api/admin/products/{id}` sau đó | `404` |
 | `GET /api/products` | sản phẩm biến mất khỏi danh sách và khỏi `totalItems` |
 
 **Gỡ sản phẩm thì giỏ hàng được dọn theo.** Sau khi ghi `deleted_at`, `ProductService.deleteProduct`
 phát `ProductDeletedEvent(productId)`; `CartService.onProductDeleted` (`@EventListener`) xoá mọi dòng
-`cart_items` trỏ tới sản phẩm đó, của mọi user. Dùng sự kiện thay vì gọi thẳng `CartService` vì
+`cart_items` có phân loại thuộc sản phẩm đó, của mọi user, bằng một câu `DELETE` lọc qua `product_variants`. Phân loại
+không phải xoá mềm theo: mọi đường đọc phân loại đều đi qua sản phẩm còn sống (§7.2, §7.6). Dùng sự kiện thay vì gọi thẳng `CartService` vì
 `CartService` đã phụ thuộc `ProductService` (thêm vào giỏ phải đọc sản phẩm) — gọi ngược lại thành vòng
 tròn. Đã thử: Spring in sơ đồ vòng `cartService ↔ productService` rồi dừng, app không khởi động.
 
@@ -1004,7 +1047,7 @@ sản phẩm nằm trong 4 giỏ:
 | | Kết quả |
 |---|---|
 | `DELETE` → `204` | 4 dòng giỏ của sản phẩm → 0; dòng giỏ của sản phẩm khác còn nguyên; `deleted_at` được ghi |
-| SQL | 3 câu: `select products`, `delete ci1_0 from cart_items ci1_0 where ci1_0.product_id=?`, `update products` |
+| SQL | 3 câu: `select products`, một `delete` trên `cart_items` lọc theo phân loại của sản phẩm, `update products` |
 | Gỡ lại lần nữa, hoặc id không tồn tại | `404`, không có câu `delete` nào |
 | Đơn cũ có sản phẩm đó | vẫn đọc được, snapshot giữ nguyên |
 
@@ -1054,6 +1097,39 @@ Nghĩa nghiệp vụ: *"còn sản phẩm là không xoá được danh mục, k
 > chiều ở §6.3. Lý do: ở đây thật sự cần **duyệt** danh sách để dựng `images[]`, còn với `Category`
 > chỉ cần một câu đếm. Cái giá của hai chiều là JSON đệ quy vô tận nếu trả entity ra ngoài — đó là lý
 > do `ProductResponse`/`ProductSummaryResponse` tồn tại.
+
+### 5.5. Phân loại hàng (`variants`)
+
+Mỗi sản phẩm có **ít nhất một** phân loại (`DATABASE_DESIGN.md` §3.9). Admin quản lý phân loại **qua body của
+sản phẩm** (§9), không có endpoint riêng: sản phẩm và các phân loại của nó luôn được lưu trong cùng một
+transaction, nên không có lúc nào sản phẩm tồn tại mà không có phân loại.
+
+Body `POST` và `PUT` mang mảng `variants`, mỗi phần tử `{ id?, name, price, priceBeforeDiscount?, quantity, image? }`:
+
+- **Sản phẩm không có phân loại** → `variants` có đúng một phần tử `name: ""`.
+- **Thứ tự trong mảng chính là thứ tự hiển thị** (`sort_order`), như album ở §5.4.
+- **`PUT` thay toàn bộ phân loại**, theo `id`:
+
+| Phần tử trong mảng | Hiệu ứng |
+|---|---|
+| có `id` của một phân loại còn sống của sản phẩm này | sửa phân loại đó (tên, giá, kho, ảnh) |
+| không có `id` | thêm phân loại mới |
+| không có `id`, mà `name` trùng tên một phân loại **đã gỡ** | dùng lại dòng cũ: bỏ dấu "đã gỡ", ghi giá và kho mới; `id` trả về là id cũ |
+| phân loại còn sống của sản phẩm mà không có mặt trong mảng | bị **gỡ** (xoá mềm) |
+
+- **Gỡ phân loại** thì mọi dòng giỏ hàng của phân loại đó bị xoá thật, cùng transaction (như §5.3). Đơn cũ vẫn
+  đọc được nguyên vẹn nhờ snapshot (§2.6).
+- **`price` và `priceBeforeDiscount` của sản phẩm được tính lại** mỗi lần lưu: lấy của phân loại còn sống có giá
+  thấp nhất; nhiều phân loại cùng giá thấp nhất thì lấy phân loại đứng trước trong mảng.
+- Tồn kho gửi lên là **giá trị tuyệt đối**, không phải số cộng thêm.
+- **Đổi tên chéo trong một lần lưu được** ("Đỏ" thành "Xanh" và "Xanh" thành "Đỏ"), kể cả đổi sang tên của một phân
+  loại đã gỡ. MySQL kiểm `UNIQUE(product_id, name)` ở từng câu lệnh chứ không đợi cuối transaction, nên BE ghi hai
+  nhịp: trước hết đổi các dòng cần nhường tên sang tên tạm và ghi xuống DB, rồi mới ghi tên thật. Phân loại đã gỡ bị
+  nhường tên như vậy thì về sau không dựng lại theo tên được nữa — thêm lại cùng tên sẽ ra phân loại mới, id mới.
+  Đơn cũ không ảnh hưởng: tên phân loại trong đơn đọc từ cột snapshot (§2.6).
+- Có test cho từng dòng của bảng trên và cho đổi tên chéo: `ProductVariantIT`.
+
+Rule từng phần tử ở bảng của §9; sai thì `422`, key chỉ đúng phần tử, ví dụ `errors["variants[1].price"]`.
 
 ---
 
@@ -1173,8 +1249,9 @@ Hai cách khác đã cân nhắc rồi bỏ:
 Tất cả endpoint nhóm này **bắt buộc** có header `Authorization`, và chỉ thao tác trên giỏ hàng của chính
 user đang đăng nhập (lấy user từ token, **không** tin `userId` do FE gửi).
 
-Ràng buộc `UNIQUE(user_id, product_id)` dưới DB đảm bảo mỗi user chỉ có tối đa một dòng cho mỗi sản
-phẩm — xem [`DATABASE_DESIGN.md` §3.5](DATABASE_DESIGN.md).
+Giỏ hàng chứa **phân loại**, không chứa sản phẩm: áo "Trắng / M" và "Đen / M" là hai dòng khác nhau. Ràng buộc
+`UNIQUE(user_id, variant_id)` dưới DB đảm bảo mỗi user chỉ có tối đa một dòng cho mỗi phân loại — xem
+[`DATABASE_DESIGN.md` §3.5](DATABASE_DESIGN.md).
 
 ### 7.1. `GET /api/cart`
 
@@ -1186,18 +1263,18 @@ phẩm — xem [`DATABASE_DESIGN.md` §3.5](DATABASE_DESIGN.md).
 ```json
 [ { "...": "object CartItem ở mục 2.4" } ]
 ```
-Mỗi phần tử nhúng nguyên object product nên FE render được toàn bộ một dòng mà không cần gọi thêm API.
+Mỗi phần tử nhúng nguyên object product và variant nên FE render được toàn bộ một dòng mà không cần gọi thêm API. Giá và tồn kho đọc từ `variant` (§2.4).
 
 **Thứ tự:** dòng thêm sau nằm trước (`createdAt DESC`). Sắp theo `createdAt` chứ không phải `updatedAt`
 — nếu theo `updatedAt` thì mỗi lần người dùng bấm tăng số lượng, dòng đó lại nhảy lên đầu danh sách
 ngay dưới con trỏ chuột của họ.
 
-**Phần giỏ chỉ một câu SQL.** Truy vấn dùng `JOIN FETCH ci.product` + `JOIN FETCH p.category`, nên giỏ bao
+**Phần giỏ chỉ một câu SQL.** Truy vấn dùng `JOIN FETCH ci.variant` + `JOIN FETCH v.product` + `JOIN FETCH p.category`, nên giỏ bao
 nhiêu món cũng chỉ một lần xuống DB (cả request là 2 câu: thêm một câu `SELECT users` để lấy id người gọi
 từ email trong token — §3.4). Để lazy loading tự xoay thì mỗi dòng giỏ hàng sinh thêm một câu
 cho product và một câu cho category — giỏ 30 món thành hơn 60 câu.
 
-**Dòng trỏ tới sản phẩm đã xoá mềm sẽ không xuất hiện.** Xem §7.6.
+**Dòng trỏ tới sản phẩm hoặc phân loại đã xoá mềm sẽ không xuất hiện.** Xem §7.6.
 
 ### 7.2. `POST /api/cart/items` — thêm vào giỏ
 
@@ -1207,25 +1284,28 @@ cho product và một câu cho category — giỏ 30 món thành hơn 60 câu.
 
 **Request**
 ```json
-{ "productId": "12", "quantity": 2 }
+{ "variantId": "31", "quantity": 2 }
 ```
+
+Sản phẩm không có phân loại thì FE gửi `id` của phân loại duy nhất trong `variants[]` (§2.3).
 
 **Response `200`** — object CartItem sau khi thêm.
 
-> Dùng `200` chứ không `201`: nếu sản phẩm đã có trong giỏ thì endpoint này **cộng dồn** vào dòng cũ chứ
+> Dùng `200` chứ không `201`: nếu phân loại đã có trong giỏ thì endpoint này **cộng dồn** vào dòng cũ chứ
 > không tạo dòng mới, nên không phải lúc nào cũng là "tạo tài nguyên".
 
 **Logic nghiệp vụ**
-1. Tìm product theo `productId`, không có hoặc đã bị xoá → `404`.
-2. Nếu user đã có dòng cho product này → **cộng dồn** `quantity` vào dòng cũ (ràng buộc
-   `UNIQUE(user_id, product_id)` đảm bảo không bao giờ có 2 dòng trùng).
+1. Tìm phân loại theo `variantId` kèm sản phẩm của nó; không có, phân loại đã bị gỡ, hoặc sản phẩm đã bị xoá →
+   `404 Không tìm thấy phân loại id: 31`.
+2. Nếu user đã có dòng cho phân loại này → **cộng dồn** `quantity` vào dòng cũ (ràng buộc
+   `UNIQUE(user_id, variant_id)` đảm bảo không bao giờ có 2 dòng trùng).
 3. Nếu chưa có → tạo dòng mới.
-4. Kiểm tra tổng `quantity` không vượt `product.quantity` → vượt thì `422` với
+4. Kiểm tra tổng `quantity` không vượt `variant.quantity` → vượt thì `422` với
    `errors: { "quantity": "Số lượng vượt quá số lượng sản phẩm trong kho" }`.
 5. **Không** trừ tồn kho ở bước này — chỉ trừ khi đặt hàng.
 
-Bấm "Thêm vào giỏ" hai lần thật nhanh với sản phẩm **chưa có** trong giỏ: cả hai request cùng thấy "chưa có"
-ở bước 2 và cùng tạo dòng mới; `UNIQUE(user_id, product_id)` chặn request sau, request đó nhận `409` (§1.6).
+Bấm "Thêm vào giỏ" hai lần thật nhanh với phân loại **chưa có** trong giỏ: cả hai request cùng thấy "chưa có"
+ở bước 2 và cùng tạo dòng mới; `UNIQUE(user_id, variant_id)` chặn request sau, request đó nhận `409` (§1.6).
 Giỏ lúc đó có số lượng của lần bấm đầu; thử lại thì cộng dồn bình thường. FE nên khoá nút trong lúc chờ
 response để ca này hiếm khi xảy ra.
 
@@ -1236,7 +1316,7 @@ gần 2,1 tỷ cộng lại cho ra **số âm** — và số âm thì lọt qua 
 
 | Trường | Luật | Vi phạm |
 |---|---|---|
-| `productId` | bắt buộc | `422` |
+| `variantId` | bắt buộc | `422` |
 | `quantity` | bắt buộc, `> 0` | `422` |
 
 Hai trường đều khai kiểu bọc (`Long`, `Integer`) chứ không phải `long`/`int`. Kiểu nguyên thuỷ nhận
@@ -1260,7 +1340,7 @@ giá trị mặc định `0` khi client không gửi field, nên `@NotNull` sẽ
 Vẫn kiểm tồn kho như §7.2 bước 4. `quantity = 0` → `422`, **không** hiểu là "xoá dòng này": FE đã có
 nút xoá riêng ở §7.4, và một `PUT` âm thầm xoá dữ liệu là loại bất ngờ không nên có.
 
-Trả `404` khi: `id` không tồn tại, `id` không thuộc về user đang đăng nhập, hoặc sản phẩm của dòng đó
+Trả `404` khi: `id` không tồn tại, `id` không thuộc về user đang đăng nhập, hoặc sản phẩm hay phân loại của dòng đó
 đã bị xoá mềm. Cả ba trường hợp trả **cùng một** `ProblemDetail` — xem §7.6.
 
 ### 7.4. `DELETE /api/cart/items/{id}` — xoá 1 sản phẩm
@@ -1306,7 +1386,7 @@ dòng — xoá 3 dòng thành 4 câu SQL.
 ### 7.6. Quyền sở hữu, và chuyện sản phẩm biến mất khỏi giỏ
 
 **Ba tình huống, một câu trả lời.** `PUT`/`DELETE` trên một dòng giỏ hàng trả `404` **giống hệt nhau**
-cho cả ba: id không tồn tại, id của người khác, và sản phẩm của dòng đó đã bị xoá mềm. `ProblemDetail`
+cho cả ba: id không tồn tại, id của người khác, và sản phẩm hay phân loại của dòng đó đã bị xoá mềm. `ProblemDetail`
 trả về chỉ khác nhau ở trường `instance` (là URL được gọi), còn `type`/`title`/`status` trùng khít.
 
 Đây không phải lười phân loại lỗi. Trả `403` cho trường hợp thứ hai là xác nhận với người hỏi rằng
@@ -1321,19 +1401,19 @@ liệu ra. Hai lý do:
 - Quên viết câu `if` thì code vẫn chạy, vẫn trả `200`, và mọi user sửa được giỏ của nhau mà không có
   triệu chứng gì. Quên một điều kiện trong query thì lỗi lộ ra ngay ở lần thử đầu tiên.
 
-**Sản phẩm bị xoá mềm thì dòng giỏ hàng lặng lẽ biến mất.** `products` dùng xoá mềm
-(`@SQLRestriction("deleted_at IS NULL")`), nhưng `cart_items.product_id` vẫn trỏ tới dòng đó — khoá
-ngoại này **không** cascade. Hệ quả: `@ManyToOne(optional = false)` tạo một proxy, proxy xuống DB tìm
+**Sản phẩm hay phân loại bị xoá mềm thì dòng giỏ hàng lặng lẽ biến mất.** `products` và `product_variants` dùng
+xoá mềm (`@SQLRestriction("deleted_at IS NULL")`), nhưng `cart_items.variant_id` vẫn trỏ tới dòng phân loại đó —
+khoá ngoại này **không** cascade. Hệ quả: `@ManyToOne(optional = false)` tạo một proxy, proxy xuống DB tìm
 không thấy, và ném `EntityNotFoundException` → `500` cho **toàn bộ** `GET /api/cart`. Một sản phẩm bị
 gỡ khỏi sàn làm hỏng trang giỏ hàng của mọi khách từng bỏ nó vào giỏ.
 
 Cách chặn: dùng `JOIN FETCH` (là **INNER** JOIN) thay vì `@EntityGraph` (Spring Data sinh **LEFT**
 JOIN và không cho chọn kiểu join). Với INNER JOIN, điều kiện `deleted_at IS NULL` do `@SQLRestriction`
-chèn vào khiến dòng giỏ hàng không khớp được với sản phẩm nào và **rơi khỏi kết quả** — đúng hành vi
+chèn vào khiến dòng giỏ hàng không khớp được với phân loại hay sản phẩm nào và **rơi khỏi kết quả** — đúng hành vi
 mong muốn, và không còn proxy nào để ném lỗi.
 
-Bình thường không có bản ghi nào như vậy: admin gỡ sản phẩm thì các bản ghi giỏ hàng trỏ tới nó bị xoá
-ngay trong cùng transaction (§5.3). `JOIN FETCH` vẫn giữ làm lớp chặn thứ hai — một bản ghi giỏ được ghi
+Bình thường không có bản ghi nào như vậy: admin gỡ sản phẩm hay bỏ một phân loại thì các bản ghi giỏ hàng trỏ
+tới nó bị xoá ngay trong cùng transaction (§5.3, §5.5). `JOIN FETCH` vẫn giữ làm lớp chặn thứ hai — một bản ghi giỏ được ghi
 đúng lúc admin đang gỡ sản phẩm vẫn có thể lọt qua.
 
 ---
@@ -1363,7 +1443,7 @@ Chuyển các dòng được chọn trong giỏ thành một đơn hàng.
 ```
 
 > Client gửi **id của dòng giỏ hàng**, không gửi giá hay số lượng. Server tự đọc số lượng từ giỏ và giá
-> từ bảng products — đây là nguyên tắc bảo mật quan trọng: **không bao giờ để client quyết định giá tiền**.
+> từ bảng product_variants — đây là nguyên tắc bảo mật quan trọng: **không bao giờ để client quyết định giá tiền**.
 
 Record `CreateOrderRequest` không có field nào về tiền, số lượng hay trạng thái. Client gửi kèm
 `totalAmount`, `subtotal`, `shippingFee`, `status` thì Jackson bỏ qua — đã thử gửi
@@ -1388,8 +1468,9 @@ Record `CreateOrderRequest` không có field nào về tiền, số lượng hay
 
 | Tình huống | Status | `title` |
 |---|---|---|
-| Có **dù chỉ một** id không đặt được: không tồn tại, của người khác, hoặc sản phẩm đã ngừng bán | `404` | `Một số sản phẩm trong giỏ hàng không tồn tại hoặc đã bị xóa` |
-| Một món không đủ tồn kho | `409` | `Sản phẩm Áo thun nam cổ tròn không đủ số lượng` |
+| Có **dù chỉ một** id không đặt được: không tồn tại, của người khác, hoặc sản phẩm hay phân loại đã ngừng bán | `404` | `Một số sản phẩm trong giỏ hàng không tồn tại hoặc đã bị xóa` |
+| Một món không đủ tồn kho | `409` | `Sản phẩm Áo thun nam cổ tròn (Trắng / M) không đủ số lượng` — phần trong ngoặc là tên phân loại, bỏ đi nếu là phân loại mặc định |
+| Sản phẩm của một món bị gỡ đúng lúc đang đặt (sau bước đọc giỏ) | `409` | `Sản phẩm Áo thun nam cổ tròn (Trắng / M) vừa ngừng bán` |
 | Các dòng giỏ vừa bị một request khác đặt mất (bấm "Đặt hàng" hai lần) | `409` | `Giỏ hàng vừa thay đổi vui lòng thử lại` |
 
 Cả ba đều **huỷ toàn bộ đơn**: đã kiểm với đơn 2 món mà món thứ hai hết hàng — câu `UPDATE` trừ kho
@@ -1405,9 +1486,9 @@ chọn — thao tác dính tới tiền thì thiếu một là hỏng cả.
 
 | Bước | Ai làm | Lỗi |
 |---|---|---|
-| 1–2. Đọc các dòng giỏ được chọn: của chính mình, sản phẩm còn bán, nạp kèm product | `CartService.getItemsForCheckout` | `404` |
-| 3. Trừ kho từng món bằng `UPDATE` có điều kiện, cộng `sold` | `ProductService.decreaseStock` | `409` |
-| 4–6. Tạo đơn, sinh `orderCode`, chép tên/ảnh/giá vào `order_items`; tổng tiền do `Order.addItem()` tự cộng | `OrderService` | — |
+| 1–2. Đọc các dòng giỏ được chọn: của chính mình, phân loại và sản phẩm còn bán, nạp kèm cả hai | `CartService.getItemsForCheckout` | `404` |
+| 3. Trừ kho của phân loại bằng `UPDATE` có điều kiện, cộng `sold` của sản phẩm | `ProductService.decreaseStock` | `409` |
+| 4–6. Tạo đơn, sinh `orderCode`, chép tên sản phẩm, tên phân loại, ảnh, giá vào `order_items`; tổng tiền do `Order.addItem()` tự cộng | `OrderService` | — |
 | 7. Xoá các dòng đã đặt — dòng không chọn vẫn nằm lại trong giỏ | `CartService.removeCheckedoutItems` | `409` |
 
 Hai method ghi dữ liệu ở bước 3 và 7 khai `Propagation.MANDATORY`: chỉ chạy được bên trong transaction
@@ -1415,13 +1496,17 @@ của `placeOrder`. Đã kiểm bằng cách gọi lẻ `decreaseStock`: Spring 
 `IllegalTransactionStateException: No existing transaction found for transaction marked with
 propagation 'mandatory'` và kho không bị đụng tới.
 
+**Thứ tự trừ kho là `(product_id, variant_id)` tăng dần**, không chỉ theo phân loại: mỗi dòng khoá một dòng phân
+loại rồi một dòng sản phẩm, nên hai đơn mua chéo hai sản phẩm có thể khoá hai sản phẩm theo thứ tự ngược nhau.
+Ví dụ và lý do ở `DATABASE_DESIGN.md` §5.
+
 **Có test chạy song song** (`StockConcurrencyIT`, `DATABASE_DESIGN.md` §5): 20 người mua cùng lúc 5 món cuối → đúng 5
 đơn; một user gửi cùng lúc 2 request đặt cùng một dòng giỏ → đúng 1 đơn, request kia `409`.
 
-**Số câu SQL** cho một đơn 2 món: **9** — 1 `SELECT users` (service cần `id` của người gọi), 1 `SELECT` giỏ
-kèm product, 2 `UPDATE products`, 1 `SELECT` kiểm mã đơn trùng,
-1 `INSERT orders`, 2 `INSERT order_items`, 1 `DELETE cart_items`. Không có câu nào nạp lại product
-khi dựng response.
+**Số câu SQL** cho một đơn 2 món (dự kiến, đo lại khi cài): **11** — 1 `SELECT users` (service cần `id` của người
+gọi), 1 `SELECT` giỏ kèm phân loại và sản phẩm, 2 `UPDATE product_variants` và 2 `UPDATE products`, 1 `SELECT`
+kiểm mã đơn trùng, 1 `INSERT orders`, 2 `INSERT order_items`, 1 `DELETE cart_items`. Không có câu nào nạp lại
+phân loại hay sản phẩm khi dựng response.
 
 ### 8.2. `GET /api/orders` — danh sách đơn của tôi
 
@@ -1535,8 +1620,8 @@ Không gửi body → `400`.
    `@Lock(LockModeType.PESSIMISTIC_WRITE)` → Hibernate sinh `... for update of o1_0`.
 2. `order.cancel(reason)` — cửa **duy nhất** để đơn thành `CANCELLED` (`Order` không có setter). Sai trạng
    thái → `409`.
-3. Hoàn kho từng dòng qua `ProductService.increaseStock(productId, quantity)` (`MANDATORY`): cộng trả
-   `quantity`, trừ lại `sold`.
+3. Hoàn kho từng dòng qua `ProductService.increaseStock(variantId, productId, quantity)` (`MANDATORY`): cộng trả
+   `quantity` vào phân loại, trừ lại `sold` của sản phẩm.
 4. `saveAndFlush` rồi mới dựng response — `@LastModifiedDate` chỉ được điền lúc flush; `save()` thường
    hoãn việc ghi tới lúc commit, tức **sau** khi response đã dựng xong, nên trả về `updatedAt` cũ. Mọi API
    sửa một bản ghi có sẵn rồi trả lại nó đều dùng `saveAndFlush` vì cùng lý do: `PUT /api/users/me`, sửa danh
@@ -1561,10 +1646,10 @@ Có test chạy song song (`StockConcurrencyIT`): 5 request huỷ cùng một đ
 một lần. Bỏ `@Lock` thì cả 5 đều `200` và kho bị cộng gấp năm (`DATABASE_DESIGN.md` §5).
 
 **Đơn có sản phẩm đã bị gỡ vẫn huỷ được.** `@SQLRestriction` cũng áp vào câu `UPDATE` hoàn kho, nên với
-sản phẩm đã xoá mềm câu đó sửa `0` dòng — và **không** được coi là lỗi: hàng đã gỡ thì không ai bán nữa,
+sản phẩm hay phân loại đã xoá mềm câu đó sửa `0` dòng — và **không** được coi là lỗi: hàng đã gỡ thì không ai bán nữa,
 còn ném lỗi thì đơn đó sẽ không bao giờ huỷ được. Đã kiểm với đơn 2 món, 1 món đã gỡ: `200`, món còn bán
-được hoàn kho, món đã gỡ giữ nguyên. `increaseStock` nhận `productId` chứ không nhận `Product`, vì trên
-`OrderItem.getProduct()` chỉ được gọi `getId()`.
+được hoàn kho, món đã gỡ giữ nguyên. `increaseStock` nhận id chứ không nhận entity, vì trên
+`OrderItem.getVariant()` và `getProduct()` chỉ được gọi `getId()`.
 
 **Thanh toán:** v1 chỉ có COD nên đơn huỷ vẫn `paymentStatus = UNPAID`. `REFUNDED` chỉ có nghĩa khi làm
 `BANK_TRANSFER`.
@@ -1587,8 +1672,8 @@ profile `demo` nạp (`DATABASE_DESIGN.md` mục 9).
 | `POST` | `/api/admin/categories` | Tạo danh mục — body `{ name }` |
 | `PUT` | `/api/admin/categories/{id}` | Sửa danh mục |
 | `DELETE` | `/api/admin/categories/{id}` | Xoá danh mục (chặn nếu còn sản phẩm) |
-| `POST` | `/api/admin/products` | Tạo sản phẩm — body `{ name, description?, price, priceBeforeDiscount?, quantity, image?, images?, categoryId }`, rule ở bảng dưới |
-| `PUT` | `/api/admin/products/{id}` | Sửa sản phẩm |
+| `POST` | `/api/admin/products` | Tạo sản phẩm kèm phân loại — body `{ name, description?, image?, images?, variants, categoryId }`, rule ở bảng dưới, ý nghĩa của `variants` ở §5.5 |
+| `PUT` | `/api/admin/products/{id}` | Sửa sản phẩm, thay toàn bộ phân loại (§5.5) |
 | `DELETE` | `/api/admin/products/{id}` | Xoá sản phẩm — **soft delete**, xem `DATABASE_DESIGN.md` mục 4.3 |
 | `POST` | `/api/admin/upload-image` | Upload ảnh sản phẩm, `multipart/form-data`, trả `{ url }` — xem §9.4 |
 | `GET` | `/api/admin/orders` | Xem tất cả đơn hàng (mọi user), có phân trang + lọc theo status |
@@ -1601,9 +1686,13 @@ Rule của body tạo/sửa sản phẩm (`ProductRequest`), sai thì `422` kèm
 |---|---|
 | `name` | Bắt buộc, tối đa 255 kí tự |
 | `description` | Tuỳ chọn, tối đa 10.000 kí tự (`DATABASE_DESIGN.md` §3.3) |
-| `price` | Bắt buộc, > 0 |
-| `priceBeforeDiscount` | Tuỳ chọn, > 0; `null` = không giảm giá |
-| `quantity` | Bắt buộc, ≥ 0 |
+| `variants` | Bắt buộc, từ 1 tới 50 phần tử (§5.5) |
+| `variants[].id` | Chỉ có nghĩa ở `PUT`; phải là phân loại còn sống **của chính sản phẩm này**, không thì `422` |
+| `variants[].name` | Tối đa 50 kí tự, bỏ dấu cách hai đầu. Rỗng (`""`) chỉ khi `variants` có đúng một phần tử; không trùng tên với phần tử khác (không phân biệt hoa thường) |
+| `variants[].price` | Bắt buộc, > 0 |
+| `variants[].priceBeforeDiscount` | Tuỳ chọn, > 0; `null` = không giảm giá |
+| `variants[].quantity` | Bắt buộc, ≥ 0 |
+| `variants[].image` | Tuỳ chọn, tối đa 255 kí tự; `null` = dùng ảnh bìa sản phẩm |
 | `image` | Tuỳ chọn, tối đa 255 kí tự |
 | `images[]` | Tuỳ chọn; từng phần tử không rỗng, tối đa 255 kí tự (§5.4) |
 | `categoryId` | Bắt buộc; danh mục không tồn tại → `404` (§6.3) |
@@ -1810,17 +1899,18 @@ nữa) vẫn nằm lại trên đĩa, chưa có việc dọn. Cũng chưa giới
 | Refresh token | ✅ Phát khi login/register, đổi token có xoay vòng + phát hiện dùng lại (§3.4), logout thu hồi (§3.3), đổi mật khẩu thu hồi mọi token (§4.2), access token mang `role` và sống 15 phút, filter không hỏi DB, job hằng ngày xoá token quá hạn (§3.4) | — |
 | Bảo vệ endpoint | ✅ Phân quyền theo nhóm + `STATELESS` | Thêm rule khi có endpoint mới |
 | JWT secret, mật khẩu DB | ✅ `application.properties` chỉ ghi `${JWT_SECRET}` / `${DB_PASSWORD}`, không có giá trị mặc định — thiếu thì app không khởi động và báo tên biến. Giá trị lấy từ biến môi trường, hoặc file `BE/.env` (không commit, mẫu ở `BE/.env.example`). Secret cũ còn trong lịch sử git không ký được token nữa: thử ký token ADMIN bằng nó → `401 token-invalid` | — |
-| Schema DB | ✅ Flyway: `V1__baseline.sql` dựng 8 bảng với tên ràng buộc tường minh, Hibernate chỉ `validate`; dữ liệu mẫu là migration riêng chỉ chạy ở profile `demo` (`DATABASE_DESIGN.md` mục 9) | Đổi schema = thêm file migration mới |
-| Entity & DTO | ✅ 8 entity khớp schema V1 (Hibernate `validate` lúc khởi động); mọi response là DTO (§2), không trả entity | — |
-| Entity CartItem | ✅ Entity + 5 endpoint, `UNIQUE(user_id, product_id)`, quyền sở hữu ở tầng service | — |
+| Schema DB | ✅ Flyway: `V1__baseline.sql` dựng 8 bảng với tên ràng buộc tường minh, `V2__product_variants.sql` thêm `product_variants` và chuyển dữ liệu có sẵn sang đó, Hibernate chỉ `validate`; dữ liệu mẫu là migration riêng chỉ chạy ở profile `demo` (`DATABASE_DESIGN.md` mục 9) | Đổi schema = thêm file migration mới |
+| Entity & DTO | ✅ 9 entity khớp schema sau V2 (Hibernate `validate` lúc khởi động); mọi response là DTO (§2), không trả entity | — |
+| Phân loại hàng (`product_variants`) | ✅ BE: migration V2 chuyển sản phẩm, giỏ, đơn có sẵn sang phân loại mặc định (`VariantMigrationIT`); giỏ, đặt hàng, trừ và hoàn kho theo phân loại, khoá theo `(product_id, variant_id)` có test mua chéo song song (`StockConcurrencyIT`); admin tạo sản phẩm kèm `variants[]`, sửa thì thêm, bỏ (dọn giỏ), dựng lại, đổi tên chéo phân loại (`ProductVariantIT`); seed `V2_1` cho 4 sản phẩm mẫu nhiều phân loại, giá sản phẩm khớp phân loại rẻ nhất (`SeedMigrationIT`). FE: trang sản phẩm có ô chọn phân loại (phân loại hết hàng bị làm mờ; giá, tồn kho, ảnh đổi theo phân loại đang chọn; chưa chọn thì hiện khoảng giá và tổng tồn kho), giỏ, đặt hàng, đơn mua hiện tên phân loại và tính tiền theo giá phân loại | Admin chưa có màn sửa phân loại (⁶) |
+| Entity CartItem | ✅ Entity + 5 endpoint, `UNIQUE(user_id, variant_id)`, quyền sở hữu ở tầng service | — |
 | Entity Order / OrderItem | ✅ Entity + 4 endpoint §8, có test chạy song song (`StockConcurrencyIT`, `DATABASE_DESIGN.md` §5) | — |
 | Máy trạng thái đơn | ✅ `PUT /api/admin/orders/{id}/status`: đủ 25 cặp chuyển, huỷ thì hoàn kho, COD giao xong thành `PAID`, khoá chung dòng với khách huỷ (§9.1) | — |
 | API quản trị | ✅ Đơn hàng, user, danh mục, sản phẩm, upload ảnh | — |
 | Dọn giỏ khi gỡ sản phẩm | ✅ `ProductDeletedEvent` → `CartService.onProductDeleted`, một câu `DELETE`, cùng transaction (§5.3) | — |
 | Upload ảnh | ✅ `MultipartFile`, kiểm magic number, tên UUID, tối đa 1MB → `413`, phục vụ ở `/images/**` (§9.4) | File không dùng tới vẫn nằm trên đĩa; chuyển object storage khi chạy nhiều server |
 | Phân trang / lọc | ✅ `GET /api/products` (`Pageable` + `Specification`), `GET /api/orders` và `GET /api/admin/orders` (`Pageable` + lọc `status`), `GET /api/admin/users` | — |
-| Tranh chấp ràng buộc `UNIQUE` | ✅ Hai request cùng lúc cùng đụng một `UNIQUE` (`users.email`, `categories.name`, `cart_items(user_id, product_id)`, `orders.order_code`): request đến sau nhận `409`, thử lại là đúng; các vi phạm ràng buộc khác vẫn `500` (§1.6) | — |
-| Kiểm thử tự động | ✅ BE: test tích hợp gọi HTTP thật trên MySQL do Testcontainers dựng (`*IT`, `./mvnw verify`) — migration và seed, xác thực, refresh token kể cả đổi song song, phân quyền hai tầng, máy trạng thái đơn, tồn kho và huỷ đơn song song; test đơn vị cho 25 cặp chuyển trạng thái. FE: Vitest cho hàm tiện ích, luật validate, cache khi đăng xuất. E2E: Playwright một luồng mua hàng trên hệ thống dựng bằng Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E mới có luồng mua hàng chính |
+| Tranh chấp ràng buộc `UNIQUE` | ✅ Hai request cùng lúc cùng đụng một `UNIQUE` (`users.email`, `categories.name`, `cart_items(user_id, variant_id)`, `orders.order_code`): request đến sau nhận `409`, thử lại là đúng; các vi phạm ràng buộc khác vẫn `500` (§1.6) | — |
+| Kiểm thử tự động | ✅ BE: test tích hợp gọi HTTP thật trên MySQL do Testcontainers dựng (`*IT`, `./mvnw verify`) — migration và seed (kể cả chuyển dữ liệu của V2), xác thực, refresh token kể cả đổi song song, phân quyền hai tầng, máy trạng thái đơn, tồn kho và huỷ đơn song song, mua chéo hai sản phẩm nhiều phân loại, admin sửa phân loại; test đơn vị cho 25 cặp chuyển trạng thái. FE: Vitest cho hàm tiện ích, luật validate, cache khi đăng xuất. E2E: Playwright một luồng mua hàng có chọn phân loại trên hệ thống dựng bằng Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E mới có luồng mua hàng chính |
 
 ---
 
@@ -1910,6 +2000,8 @@ Form bắt lỗi `422` bằng `isAxiosUnprocessableEntityError<ProblemDetail>(er
 ### 12.3. Quy ước dữ liệu
 
 - Field JSON là `camelCase`, `id` là string (kể cả khi gửi lên, như `cartItemIds: string[]`).
+- **Giá và tồn kho của một món lấy từ `variant`, không từ `product`** (§2.4): `product.price` là giá thấp nhất của cả
+  sản phẩm, dùng cho thẻ trong danh sách.
 - `priceBeforeDiscount` có thể `null` (§2.3, §2.6). `hasDiscount()` trong `utils/utils.ts` quyết định có hiện giá
   gạch và `-x%` hay không.
 - Tiền là số nguyên VND, định dạng bằng `formatCurrency`. Ngày của `<input type="date">` có cùng dạng `yyyy-MM-dd` với

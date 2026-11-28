@@ -3,6 +3,7 @@ package com.duynh.shopee.product;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import org.hibernate.annotations.SQLRestriction;
@@ -36,16 +37,12 @@ public class Product {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Setter
+    // Bản sao giá của phân loại rẻ nhất, để danh sách lọc và sắp theo giá mà không phải join (§3.9).
+    // Không có setter: chỉ đổi qua refreshPriceFromVariants().
     @Column(nullable = false)
     private Long price;
 
-    @Setter
     private Long priceBeforeDiscount;
-
-    @Setter
-    @Column(nullable = false)
-    private int quantity = 0;
 
     @Column(nullable = false)
     private int sold = 0;
@@ -62,6 +59,12 @@ public class Product {
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("sortOrder ASC")
     private List<ProductImage> images = new ArrayList<>();
+
+    // Không orphanRemoval: phân loại bị bỏ thì xoá mềm, không xoá dòng. @SQLRestriction của ProductVariant
+    // cũng áp vào collection này, nên phân loại đã gỡ không được nạp vào đây.
+    @OneToMany(mappedBy = "product", cascade = CascadeType.ALL)
+    @OrderBy("sortOrder ASC")
+    private List<ProductVariant> variants = new ArrayList<>();
 
     @Setter
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
@@ -102,14 +105,28 @@ public class Product {
         }
     }
 
-    public Product(String name, String description, Long price, Long priceBeforeDiscount, int quantity,
-            Category category) {
+    public Product(String name, String description, Category category) {
         this.name = name;
         this.description = description;
-        this.price = price;
-        this.priceBeforeDiscount = priceBeforeDiscount;
-        this.quantity = quantity;
         this.category = category;
+    }
+
+    public void addVariant(ProductVariant variant) {
+        variant.setProduct(this); // phía ManyToOne mới là bên giữ khoá ngoại
+        variants.add(variant);
+    }
+
+    /**
+     * Chép giá của phân loại còn sống rẻ nhất lên sản phẩm (API_SPEC §5.5). Cùng giá thì lấy phân loại đứng trước
+     * (sortOrder nhỏ hơn) — không dựa vào thứ tự của list, vì list giữ thứ tự lúc nạp, chưa theo sortOrder vừa sửa.
+     */
+    public void refreshPriceFromVariants() {
+        ProductVariant cheapest = variants.stream()
+                .filter(v -> v.getDeletedAt() == null)
+                .min(Comparator.comparing(ProductVariant::getPrice).thenComparing(ProductVariant::getSortOrder))
+                .orElseThrow(() -> new IllegalStateException("Sản phẩm phải có ít nhất một phân loại"));
+        this.price = cheapest.getPrice();
+        this.priceBeforeDiscount = cheapest.getPriceBeforeDiscount();
     }
 
 }

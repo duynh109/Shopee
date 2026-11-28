@@ -4,7 +4,9 @@ package com.duynh.shopee.order;
 public record OrderItemResponse(
         String id,
         String productId,
+        String variantId,
         String productName,
+        String variantName,
         String productImage,
         long price,
         Long priceBeforeDiscount,
@@ -13,7 +15,9 @@ public record OrderItemResponse(
         return new OrderItemResponse(
                 orderItem.getId().toString(),
                 orderItem.getProduct().getId().toString(),
+                orderItem.getVariant().getId().toString(),
                 orderItem.getProductName(),
+                orderItem.getVariantName(),
                 orderItem.getProductImage(),
                 orderItem.getPrice(),
                 orderItem.getPriceBeforeDiscount(),

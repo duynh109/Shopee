@@ -1,6 +1,6 @@
 # Thiết kế Database — Ecommerce (Shopee Clone)
 
-> Tài liệu này chốt schema cho **v1** và vạch lộ trình nâng cấp lên v2/v3.
+> Tài liệu này chốt schema hiện tại (9 bảng) và vạch lộ trình nâng cấp tiếp.
 > Nguyên tắc: làm nhỏ nhưng làm đúng — những quyết định khó sửa về sau (kiểu dữ liệu tiền, snapshot dữ liệu
 > giao dịch, ranh giới giữa giỏ hàng và đơn hàng) thì làm chuẩn ngay từ đầu; những thứ dễ thêm sau
 > (đánh giá, voucher, nhiều shop) thì để dành.
@@ -12,12 +12,13 @@
 | Phiên bản | Gồm gì |
 |---|---|
 | **v1 — đã có** | 8 bảng: `users`, `categories`, `products`, `product_images`, `cart_items`, `orders`, `order_items`, `refresh_tokens` |
-| **v2 — nâng cấp** | `addresses`, `product_variants`, `reviews`, `vouchers` |
+| **v2 — đã có** | `product_variants` (phân loại hàng, mục 3.9): giá và tồn kho chuyển từ `products` xuống đây |
+| **v2 — sắp tới** | `addresses`, `reviews`, `vouchers` (mục 7) |
 | **v3 — mô hình sàn** | `shops`, `payments`, `shipments`, `inventory_logs`, `notifications` |
 
 ---
 
-## 2. ERD v1
+## 2. ERD
 
 ```
 ┌──────────────┐
@@ -34,11 +35,27 @@
 │ id (PK)              │        │ id (PK)        │
 │ category_id (FK)     │        │ product_id (FK)│
 │ name, description    │        │ url            │
-│ price                │        │ sort_order     │
+│ price ┐ chép từ phân │        │ sort_order     │
 │ price_before_discount│        └────────────────┘
-│ quantity  ← tồn kho  │
+│       ┘ loại rẻ nhất │
 │ sold, view, rating   │
 │ image, deleted_at    │
+└──────────┬───────────┘
+           │ 1
+           │ n
+┌──────────▼───────────┐
+│   product_variants   │
+├──────────────────────┤
+│ id (PK)              │
+│ product_id (FK)      │
+│ name ('' = mặc định) │
+│ price                │
+│ price_before_discount│
+│ quantity  ← tồn kho  │
+│ image, sort_order    │
+│ deleted_at           │
+│ UNIQUE(product_id,   │
+│        name)         │
 └───┬──────────────┬───┘
     │ 1            │ 1
     │ n            │ n
@@ -47,11 +64,11 @@
 ├────────────────┤ │        ├──────────────────────┤        │  refresh_tokens  │
 │ id (PK)        │ │   1:n  │ id (PK)              │  1:n   ├──────────────────┤
 │ user_id (FK)   │◄┼────────┤ email (UNIQUE)       ├───────►│ id (PK)          │
-│ product_id (FK)│ │        │ password, name       │        │ user_id (FK)     │
+│ variant_id (FK)│ │        │ password, name       │        │ user_id (FK)     │
 │ quantity       │ │        │ phone, address       │        │ token_hash UNIQUE│
 │                │ │        │ avatar, role         │        │ expires_at       │
 │ UNIQUE(user_id,│ │        └──────────┬───────────┘        │ revoked_at       │
-│       product) │ │                   │ 1                  └──────────────────┘
+│       variant) │ │                   │ 1                  └──────────────────┘
 └────────────────┘ │                   │ n
                    │        ┌──────────▼───────────┐
                    │        │        orders        │
@@ -77,13 +94,19 @@
                             │ id (PK)              │
                             │ order_id (FK)        │
                             │ product_id (FK)      │
+                            │ variant_id (FK)      │
                             │ product_name     ┐   │
+                            │ variant_name     │   │
                             │ product_image    ├ snapshot
                             │ price            │   │
                             │ price_before_disc┘   │
                             │ quantity             │
                             └──────────────────────┘
 ```
+
+Giỏ hàng và đơn hàng trỏ tới **phân loại** (`variant_id`), vì giá và tồn kho nằm ở đó. `order_items` giữ thêm
+`product_id` làm đường dẫn quay về trang sản phẩm (mục 3.7); `cart_items` thì không, sản phẩm lấy qua phân loại
+(mục 3.5).
 
 Hai nhánh cần phân biệt rõ ngay từ đầu:
 
@@ -131,16 +154,17 @@ hoá đơn, rồi rổ được trả về chỗ cũ. Tờ hoá đơn không có
 ## 3. Chi tiết từng bảng
 
 > **SQL trong mục này là bản thiết kế, viết cho dễ đọc; schema thật do Flyway dựng** từ
-> `BE/src/main/resources/db/migration/V1__baseline.sql` (mục 9). Tên ràng buộc và index trong V1 trùng với tên
-> trong SQL dưới đây (`fk_cart_user`, `uq_cart_item`, `idx_order_created`…). Ràng buộc nào ở đây viết gọn không
+> các file trong `BE/src/main/resources/db/migration` (mục 9): `V1__baseline.sql` dựng tám bảng đầu, `V2__product_variants.sql`
+> thêm phân loại hàng và sửa ba bảng liên quan. Tên ràng buộc và index trong migration trùng với tên
+> trong SQL dưới đây (`fk_cart_user`, `uq_cart_variant`, `idx_order_created`…). Ràng buộc nào ở đây viết gọn không
 > tên thì V1 đặt tên: `uq_user_email`, `uq_category_name`, `uq_order_code`, `ck_order_status`,
 > `ck_order_payment_method`, `ck_order_payment_status`. Khác biệt về hình thức:
 >
 > - Cột thời gian là `DATETIME(6)` (tới micro-giây), không phải `DATETIME`.
 > - Không có `DEFAULT` nào ở tầng DB. Giá trị ban đầu (`role = 'USER'`, `sold = 0`, `payment_status =
 >   'UNPAID'`…) do code gán lúc tạo entity.
-> - MySQL bắt mỗi khoá ngoại phải có một index bắt đầu bằng cột của nó. Chỗ nào SQL dưới đây chưa có, V1 khai
->   thêm: `idx_cart_product`, `idx_item_product`, `idx_refresh_user`.
+> - MySQL bắt mỗi khoá ngoại phải có một index bắt đầu bằng cột của nó. Chỗ nào SQL dưới đây chưa có, migration
+>   khai thêm: `idx_cart_variant`, `idx_item_product`, `idx_item_variant`, `idx_refresh_user`.
 > - `products` mới có `idx_product_category`; các index còn lại của bảng đó chưa tạo (§3.3).
 > - Mọi bảng `ENGINE = InnoDB`, bảng mã `utf8mb4` / `utf8mb4_0900_ai_ci` (phép tính byte ở §3.3 dựa vào đó).
 >
@@ -214,9 +238,8 @@ CREATE TABLE products (
     category_id           BIGINT       NOT NULL,
     name                  VARCHAR(255) NOT NULL,
     description           TEXT             NULL,
-    price                 BIGINT       NOT NULL,
-    price_before_discount BIGINT           NULL,
-    quantity              INT          NOT NULL DEFAULT 0,
+    price                 BIGINT       NOT NULL,   -- chép từ phân loại rẻ nhất (mục 3.9)
+    price_before_discount BIGINT           NULL,   -- của chính phân loại đó
     sold                  INT          NOT NULL DEFAULT 0,
     view                  INT          NOT NULL DEFAULT 0,
     rating                DECIMAL(2,1) NOT NULL DEFAULT 0,
@@ -236,9 +259,9 @@ CREATE TABLE products (
 | Cột | Ghi chú |
 |---|---|
 | `description` | `TEXT` chứa tối đa **65.535 byte** — có giới hạn, chỉ là lớn. `ProductRequest` chặn ở `@Size(max = 10000)`. `@Size` đếm bằng `String.length()` của Java: kí tự có dấu như `ệ` tính 1 (3 byte UTF-8), emoji tính 2 (4 byte), nên 10.000 đơn vị tối đa 30.000 byte, luôn vừa cột. Đã đo: không có `@Size` thì mô tả 65.538 byte → MySQL `Data too long` → `500`; có thì `422`, còn 10.000 kí tự có dấu hay 5.000 emoji đều `201` |
-| `price` | **`BIGINT`, đơn vị VND**, không dùng `DOUBLE`/`FLOAT` — xem mục 4.4 |
-| `quantity` | Tồn kho. Trừ tại thời điểm **đặt hàng**, không phải lúc thêm vào giỏ. Xem mục 5 |
-| `sold`, `view`, `rating` | **Cố tình phi chuẩn hoá** — xem mục 4.2 |
+| `price`, `price_before_discount` | **`BIGINT`, đơn vị VND**, không dùng `DOUBLE`/`FLOAT` — xem mục 4.4. Giá thật nằm ở từng phân loại (mục 3.9); hai cột này **chép lại** giá của phân loại rẻ nhất trong các phân loại chưa bị gỡ (hết hàng vẫn tính: nếu tính theo "còn hàng" thì mỗi lần có người mua hết một phân loại, giá trên `products` phải đổi theo, và nó thành thứ nhiều người ghi), để danh sách sản phẩm lọc, sắp xếp và hiển thị "từ ₫…" mà không phải join. Xem mục 4.2 |
+| Tồn kho | **Không có cột nào ở đây.** Tồn kho chỉ nằm ở `product_variants.quantity` — xem mục 3.9 vì sao không lưu dư tổng tồn kho như `sold` |
+| `sold`, `view`, `rating` | **Cố tình phi chuẩn hoá** — xem mục 4.2. `sold` là tổng đã bán của mọi phân loại |
 | `deleted_at` | **Soft delete** — xem mục 4.3 |
 | `image` | Ảnh bìa, lặp lại một URL trong `product_images`. Chấp nhận trùng để danh sách sản phẩm khỏi phải nạp bảng ảnh — danh sách chỉ trả `image`, album chỉ có ở trang chi tiết (`API_SPEC.md` §2.3). Đồng thời tách "ảnh bìa" khỏi thứ tự album: đổi `sort_order` không làm đổi bìa |
 
@@ -293,20 +316,25 @@ không thể đếm, không thể xoá một ảnh mà không phải đọc-sử
 CREATE TABLE cart_items (
     id         BIGINT AUTO_INCREMENT PRIMARY KEY,
     user_id    BIGINT   NOT NULL,
-    product_id BIGINT   NOT NULL,
+    variant_id BIGINT   NOT NULL,
     quantity   INT      NOT NULL,
     created_at DATETIME NOT NULL,
     updated_at DATETIME NOT NULL,
 
     CONSTRAINT fk_cart_user    FOREIGN KEY (user_id)    REFERENCES users(id) ON DELETE CASCADE,
-    CONSTRAINT fk_cart_product FOREIGN KEY (product_id) REFERENCES products(id),
-    CONSTRAINT uq_cart_item UNIQUE (user_id, product_id)
+    CONSTRAINT fk_cart_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id),
+    CONSTRAINT uq_cart_variant UNIQUE (user_id, variant_id)
 );
 ```
 
-Bảng đơn giản nhất hệ thống, nhưng có sáu điểm đáng chú ý:
+Bảng đơn giản nhất hệ thống, nhưng có bảy điểm đáng chú ý:
 
-**`UNIQUE(user_id, product_id)`** — mỗi user chỉ có tối đa một dòng cho mỗi sản phẩm. Thêm sản phẩm đã
+**Trỏ tới phân loại, không trỏ tới sản phẩm.** Áo đỏ size M và áo xanh size L là hai món khác giá, khác kho,
+nên là hai dòng giỏ. Sản phẩm lấy qua `variant.product`. Không giữ thêm cột `product_id`: hai cột cùng nói
+"món này là gì" thì có ngày chúng nói khác nhau (dòng giỏ trỏ sản phẩm A nhưng phân loại của sản phẩm B), và
+không ràng buộc đơn giản nào chặn được chuyện đó.
+
+**`UNIQUE(user_id, variant_id)`** — mỗi user chỉ có tối đa một dòng cho mỗi phân loại. Thêm phân loại đã
 có trong giỏ thì **cộng dồn** `quantity` vào dòng cũ chứ không tạo dòng mới. Ràng buộc đặt ở tầng DB nên
 kể cả hai request thêm cùng lúc cũng không tạo ra hai dòng trùng.
 
@@ -315,7 +343,7 @@ phẩm giảm giá trong lúc còn nằm trong giỏ thì khách được hưở
 đặt hàng (xem `order_items`). Đây chính là lý do `cart_items` và `order_items` phải là hai bảng khác nhau
 dù nhìn qua khá giống.
 
-**Không trừ tồn kho.** Thêm vào giỏ không giữ chỗ hàng. Có kiểm tra `quantity <= product.quantity` để báo
+**Không trừ tồn kho.** Thêm vào giỏ không giữ chỗ hàng. Có kiểm tra `quantity <= variant.quantity` để báo
 sớm cho người dùng, nhưng tồn kho chỉ thực sự bị trừ khi đặt hàng.
 
 **`ON DELETE CASCADE` trên `user_id`** — xoá user thì giỏ hàng biến mất theo, hợp lý vì giỏ hàng là dữ
@@ -336,17 +364,25 @@ Schema do Flyway dựng, nên annotation này không tạo ra hay sửa được
 thì viết migration `ALTER TABLE`, rồi sửa annotation cho khớp.
 
 **Không cần index riêng cho `user_id`.** Truy vấn hay chạy nhất là `WHERE user_id = ?` (lấy cả giỏ), và
-nó đã được `uq_cart_item (user_id, product_id)` phục vụ: index tổng hợp dùng được cho mọi truy vấn lọc
-theo **tiền tố trái** của nó — `(user_id)` và `(user_id, product_id)`, nhưng không phải `(product_id)`
-một mình. Thêm `INDEX idx_cart_user (user_id)` nữa chỉ tốn chỗ và làm chậm mọi lệnh ghi.
+nó đã được `uq_cart_variant (user_id, variant_id)` phục vụ: index tổng hợp dùng được cho mọi truy vấn lọc
+theo **tiền tố trái** của nó — `(user_id)` và `(user_id, variant_id)`, nhưng không phải `(variant_id)`
+một mình. Thêm `INDEX idx_cart_user (user_id)` nữa chỉ tốn chỗ và làm chậm mọi lệnh ghi. Khoá ngoại
+`fk_cart_user` cũng dựa vào chính index này — hệ quả ở mục 9: migration phải tạo `uq_cart_variant` **trước**
+khi bỏ `uq_cart_item` cũ.
 
-**Khoá ngoại `product_id` không cascade — có cascade cũng vô ích, và đó là một cái bẫy.** `products` dùng
-xoá mềm, nên dòng sản phẩm không bao giờ bị `DELETE` thật — `ON DELETE CASCADE` ở đây sẽ không bao giờ kích
-hoạt. Nhưng `@SQLRestriction("deleted_at IS NULL")` khiến Hibernate coi sản phẩm đó như không tồn tại, trong
-khi `cart_items.product_id` vẫn trỏ tới nó; nạp dòng giỏ hàng ấy qua `@ManyToOne(optional = false)` sẽ ném
-`EntityNotFoundException`. Vì vậy việc dọn nằm ở code: gỡ sản phẩm thì `ProductDeletedEvent` kéo theo một câu
-`DELETE FROM cart_items WHERE product_id = ?` trong cùng transaction (`API_SPEC.md` §5.3), và câu đọc giỏ
-dùng `JOIN FETCH` để dòng nào lọt lưới cũng tự rơi khỏi kết quả ([`API_SPEC.md` §7.6](API_SPEC.md)).
+**Khoá ngoại `variant_id` không cascade — có cascade cũng vô ích, và đó là một cái bẫy.** Sản phẩm và phân
+loại đều xoá mềm, nên không dòng nào bị `DELETE` thật — `ON DELETE CASCADE` ở đây sẽ không bao giờ kích hoạt.
+Nhưng `@SQLRestriction("deleted_at IS NULL")` khiến Hibernate coi sản phẩm hay phân loại đã gỡ như không tồn
+tại, trong khi `cart_items.variant_id` vẫn trỏ tới nó; nạp dòng giỏ hàng ấy qua `@ManyToOne(optional = false)`
+sẽ ném `EntityNotFoundException`. Vì vậy việc dọn nằm ở code, cho cả hai trường hợp, trong cùng transaction với
+lệnh gỡ:
+
+- gỡ cả sản phẩm → `ProductDeletedEvent` → xoá mọi dòng giỏ có phân loại thuộc sản phẩm đó (câu `DELETE` đi qua
+  `product_variants`, `API_SPEC.md` §5.3);
+- admin bỏ một phân loại khỏi sản phẩm → xoá các dòng giỏ của riêng phân loại đó.
+
+Câu đọc giỏ vẫn dùng `JOIN FETCH` (qua phân loại tới sản phẩm) để dòng nào lọt lưới cũng tự rơi khỏi kết quả
+([`API_SPEC.md` §7.6](API_SPEC.md)).
 
 ### 3.6. `orders` — đơn hàng
 
@@ -474,7 +510,9 @@ CREATE TABLE order_items (
     id                    BIGINT AUTO_INCREMENT PRIMARY KEY,
     order_id              BIGINT       NOT NULL,
     product_id            BIGINT       NOT NULL,
+    variant_id            BIGINT       NOT NULL,
     product_name          VARCHAR(255) NOT NULL,
+    variant_name          VARCHAR(50)      NULL,   -- NULL = sản phẩm không có phân loại
     product_image         VARCHAR(255)     NULL,
     price                 BIGINT       NOT NULL,
     price_before_discount BIGINT           NULL,
@@ -483,23 +521,32 @@ CREATE TABLE order_items (
 
     CONSTRAINT fk_item_order   FOREIGN KEY (order_id)   REFERENCES orders(id) ON DELETE CASCADE,
     CONSTRAINT fk_item_product FOREIGN KEY (product_id) REFERENCES products(id),
+    CONSTRAINT fk_item_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id),
     INDEX idx_item_order (order_id)
 );
 ```
 
-`product_name`, `product_image`, `price` đều là **bản sao tại thời điểm đặt hàng**, không phải tham chiếu
-sang `products`. Vẫn giữ `product_id` để có đường dẫn quay về trang sản phẩm, nhưng khi hiển thị đơn hàng
-thì đọc từ các cột snapshot.
+`product_name`, `variant_name`, `product_image`, `price` đều là **bản sao tại thời điểm đặt hàng**, không phải
+tham chiếu sang `products` hay `product_variants`. Khi hiển thị đơn hàng thì đọc từ các cột snapshot.
 
-**Trong entity, `product_id` vẫn là `@ManyToOne(fetch = LAZY)` — nhưng chỉ được gọi `getId()` trên
-nó.** Giữ quan hệ cho khớp khoá ngoại `fk_item_product` của cột đó. Với `LAZY`, field đó là một proxy
+Hai khoá ngoại tới hàng hoá, mỗi cái một việc:
+
+- **`variant_id`** — đúng món đã bán. Huỷ đơn thì cộng trả kho vào phân loại này (mục 6).
+- **`product_id`** — đường dẫn quay về trang sản phẩm. Lấy được qua phân loại, nhưng đơn hàng là dữ liệu bất
+  biến (mục 4.1) và một phân loại không bao giờ đổi sang sản phẩm khác, nên lưu thẳng không có nguy cơ lệch như
+  ở giỏ hàng; đổi lại trang đơn hàng khỏi phải join thêm một bảng.
+
+`product_image` chép ảnh của phân loại nếu có, không thì ảnh bìa sản phẩm — đúng cái ảnh người mua đã thấy.
+
+**Trong entity, `product` và `variant` vẫn là `@ManyToOne(fetch = LAZY)` — nhưng chỉ được gọi `getId()` trên
+chúng.** Giữ quan hệ cho khớp khoá ngoại `fk_item_product` của cột đó. Với `LAZY`, field đó là một proxy
 đã biết sẵn id, nên `getProduct().getId()` không chạy câu `SELECT` nào. Mọi getter khác (`getName()`,
-`getPrice()`...) buộc proxy xuống DB, và nếu sản phẩm đã bị xoá mềm thì `@SQLRestriction` giấu nó đi →
+`getPrice()`...) buộc proxy xuống DB, và nếu sản phẩm hay phân loại đã bị xoá mềm thì `@SQLRestriction` giấu nó đi →
 `EntityNotFoundException` → `500` — đúng cái bẫy ở [`API_SPEC.md` §7.6](API_SPEC.md). Snapshot tồn tại
 chính là để không bao giờ cần đi đường đó.
 
-**Index và cascade nằm trong V1:** `idx_item_order (order_id)` và `idx_item_product (product_id)` khai tường
-minh. `ON DELETE CASCADE` trên `order_id` cũng ở V1; `@OnDelete(action = OnDeleteAction.CASCADE)` trên
+**Index và cascade nằm trong migration:** `idx_item_order (order_id)`, `idx_item_product (product_id)` (V1) và
+`idx_item_variant (variant_id)` (V2) khai tường minh. `ON DELETE CASCADE` trên `order_id` cũng ở V1; `@OnDelete(action = OnDeleteAction.CASCADE)` trên
 `OrderItem.order` chỉ ghi lại cùng hành vi cho người đọc entity, như `cart_items.user_id` (mục 3.5). Đã kiểm:
 xoá một đơn thì dòng `order_items` của nó biến mất theo.
 
@@ -563,6 +610,92 @@ Trong job thật, transaction chỉ kéo dài bằng thời gian câu `DELETE` �
 lại chạy lúc 3h sáng — nên chưa thêm index: index nào cũng làm mỗi lần `INSERT`/`DELETE` tốn thêm một chút.
 Bảng lên tới hàng triệu bản ghi thì thêm `INDEX (expires_at)` và xoá từng lô nhỏ.
 
+### 3.9. `product_variants` — phân loại hàng
+
+Sản phẩm thật hầu như luôn có phân loại: áo có màu và size, ốp lưng có đời máy. Mỗi phân loại có **giá và tồn
+kho riêng** — "Đỏ / M" có thể còn 3 cái giá 199.000, "Đen / XL" hết hàng giá 219.000.
+
+```sql
+CREATE TABLE product_variants (
+    id                    BIGINT AUTO_INCREMENT PRIMARY KEY,
+    product_id            BIGINT       NOT NULL,
+    name                  VARCHAR(50)  NOT NULL,   -- '' = phân loại mặc định của sản phẩm không có phân loại
+    price                 BIGINT       NOT NULL,
+    price_before_discount BIGINT           NULL,
+    quantity              INT          NOT NULL,   -- tồn kho
+    image                 VARCHAR(255)     NULL,   -- NULL = dùng ảnh bìa sản phẩm
+    sort_order            INT          NOT NULL,
+    deleted_at            DATETIME         NULL,
+    created_at            DATETIME     NOT NULL,
+    updated_at            DATETIME     NOT NULL,
+
+    CONSTRAINT fk_variant_product      FOREIGN KEY (product_id) REFERENCES products(id),
+    CONSTRAINT uq_variant_product_name UNIQUE (product_id, name),
+    CONSTRAINT ck_variant_quantity     CHECK (quantity >= 0),
+    CONSTRAINT ck_variant_price        CHECK (price > 0)
+);
+```
+
+**Một tầng, tên ghép.** Shopee thật cho tối đa hai tầng (màu × size) và tự sinh mọi tổ hợp; làm đúng như vậy
+cần thêm bảng tầng, bảng giá trị của tầng và bảng nối tổ hợp — bốn bảng thay vì một. Ở đây mỗi phân loại là
+một dòng, tên ghép sẵn ("Đỏ / M"). Người mua thấy một hàng nút để chọn thay vì hai hàng; giá và kho theo từng tổ
+hợp vẫn đúng. Nâng lên hai tầng sau này chỉ thêm bảng, không phải chuyển lại dữ liệu kho.
+
+**Phân loại mặc định ẩn.** Sản phẩm không có phân loại (một cuốn sách) vẫn có đúng **một** dòng ở đây, tên là
+chuỗi rỗng `''`. Nhờ vậy giỏ hàng, đơn hàng và câu trừ kho chỉ có một đường đi — luôn qua `variant_id` — thay vì
+phải rẽ nhánh "có phân loại thì trỏ phân loại, không thì trỏ sản phẩm" ở mọi chỗ. API và giao diện thấy tên
+rỗng thì không hiện ô chọn phân loại.
+
+Chọn chuỗi rỗng chứ không chọn `NULL` vì `UNIQUE`: MySQL coi hai `NULL` là **khác nhau**, nên
+`UNIQUE(product_id, name)` sẽ để lọt hai dòng mặc định của cùng một sản phẩm; hai chuỗi `''` thì bị chặn.
+
+**Luật nào ở DB, luật nào ở code:**
+
+| Luật | Ở đâu |
+|---|---|
+| Tên phân loại không trùng trong một sản phẩm (kể cả hai dòng mặc định) | DB: `uq_variant_product_name` |
+| Tồn kho không âm | DB: `ck_variant_quantity` — lưới an toàn cuối: câu trừ kho có bug thì nhận lỗi `500` thay vì bán vượt |
+| Giá lớn hơn 0 | DB: `ck_variant_price`, cùng `@Positive` ở request |
+| Sản phẩm còn bán có ít nhất một phân loại còn bán | Code (`ProductService`) — luật trên **nhiều dòng**, `CHECK` chỉ nhìn được một dòng |
+| Phân loại mặc định `''` thì phải là phân loại duy nhất của sản phẩm | Code, cùng lý do |
+
+**Xoá mềm, giống sản phẩm.** `order_items.variant_id` là khoá ngoại, nên phân loại đã có người mua không xoá
+thật được (mục 4.3). Admin bỏ một phân loại khỏi sản phẩm thì `deleted_at` được ghi; entity mang
+`@SQLRestriction("deleted_at IS NULL")` và kéo theo đúng cái bẫy của sản phẩm (mục 3.5, 3.7). Một hệ quả của
+`UNIQUE` tính cả dòng đã xoá: admin bỏ "Đỏ" rồi thêm lại "Đỏ" thì code **dựng lại dòng cũ** (xoá `deleted_at`,
+ghi giá và kho mới) thay vì chèn dòng mới — dòng mới sẽ đụng `UNIQUE`. Câu tìm dòng cũ phải là native SQL, vì
+`@SQLRestriction` giấu nó khỏi JPQL (cùng lối thoát ở mục 4.3).
+
+`UNIQUE` còn được kiểm ở **từng câu lệnh**, không đợi cuối transaction. Admin đổi chéo "Đỏ"↔"Xanh" trong một lần lưu
+thì câu `UPDATE` đầu tiên đã tạo ra hai dòng cùng tên "Xanh" → lỗi, dù sau câu thứ hai mọi thứ lại hợp lệ. Nên
+`ProductService` ghi hai nhịp: đổi các dòng cần nhường tên sang tên tạm (kí tự U+0001 + id, không thể trùng) rồi
+flush, sau đó mới ghi tên thật (`API_SPEC.md` §5.5).
+
+**Không có cột `sold` ở đây.** Trang sản phẩm và việc sắp theo "bán chạy" chỉ cần tổng của cả sản phẩm, nên
+`sold` ở lại `products` (mục 4.2). Chưa màn nào cần số đã bán theo từng phân loại.
+
+**Vì sao `products` chép giá nhưng không chép tồn kho.** Cả hai đều có thể lưu dư trên `products` để danh sách
+khỏi phải join. Điều quyết định là **ai ghi và ghi lúc nào**:
+
+| | Ai ghi | Lưu dư lên `products`? |
+|---|---|---|
+| Giá | Chỉ admin, khi sửa sản phẩm — một transaction, không tranh chấp | **Có** (`price`, `price_before_discount` của phân loại rẻ nhất), tính lại mỗi lần admin lưu |
+| Tồn kho | Mọi người mua, cùng lúc, mỗi đơn | **Không**. Thêm một tổng nữa thì mỗi đơn phải sửa đúng hai con số trong cùng transaction, và ngày nào một đường ghi quên một chỗ thì tổng lệch với từng phân loại mà không ai hay |
+
+Hệ quả cho bộ lọc: `priceMin`/`priceMax` và sắp xếp theo giá ở `GET /api/products` dùng **giá thấp nhất** của
+sản phẩm — đúng như Shopee hiển thị "₫199.000 - ₫219.000" và lọc theo đầu dưới.
+
+**Index:** câu hay chạy nhất là "mọi phân loại của sản phẩm X" (`WHERE product_id = ?`), đã được
+`uq_variant_product_name (product_id, name)` phục vụ theo tiền tố trái (mục 3.5); khoá ngoại `fk_variant_product`
+cũng dùng chung index đó. Không cần index riêng.
+
+**Vì sao chuyển sang phân loại tốn ít công.** Ba việc làm từ v1 trả lãi ở đây:
+
+- Mọi lệnh trừ/cộng kho đi qua **một chỗ**: `ProductService.decreaseStock()` / `increaseStock()`. Kho chuyển
+  bảng thì chỉ hai method đó đổi câu SQL.
+- API không trả entity, luôn qua DTO: giá lấy từ đâu chỉ sửa chỗ map.
+- Schema do Flyway quản lý: việc chuyển là một file migration đọc được, chạy giống nhau ở mọi DB (mục 9).
+
 ---
 
 ## 4. Sáu nguyên tắc thiết kế DB cho ecommerce
@@ -576,7 +709,7 @@ Sai lầm thường gặp: `order_items` chỉ lưu `product_id`, khi hiển th�
 lịch sử đột nhiên hiển thị giá mới** — hoá đơn của khách sai, doanh thu thống kê sai. Tệ hơn nữa: sản
 phẩm bị đổi tên hoặc gỡ bán thì đơn cũ hiển thị sai hoặc trống.
 
-Vì vậy `order_items` chép lại `product_name`, `product_image`, `price`, `price_before_discount`.
+Vì vậy `order_items` chép lại `product_name`, `variant_name`, `product_image`, `price`, `price_before_discount`.
 Tương tự, `orders` chép lại `recipient_name`, `recipient_phone`, `shipping_address` — khách đổi địa chỉ
 mặc định sau khi đặt thì đơn cũ vẫn phải giữ địa chỉ lúc đặt.
 
@@ -586,7 +719,7 @@ hiện tại.
 > Quy tắc chung: **dữ liệu giao dịch phải bất biến**. Cái gì ảnh hưởng đến tiền bạc, hợp đồng, nghĩa vụ
 > pháp lý thì chép lại; cái gì chỉ là trạng thái tạm thời thì tham chiếu.
 
-### 4.2. Phi chuẩn hoá có chủ đích: `sold`, `rating`, `view`
+### 4.2. Phi chuẩn hoá có chủ đích: `sold`, `rating`, `view`, giá trên `products`
 
 Theo lý thuyết chuẩn hoá, `sold` (đã bán) không nên tồn tại — nó tính được bằng cách cộng `quantity` của
 các `order_items` thuộc đơn đã hoàn tất. Tương tự, `rating` tính được từ trung bình bảng reviews.
@@ -601,6 +734,11 @@ Quy tắc: chỉ phi chuẩn hoá khi (1) dữ liệu đọc nhiều hơn ghi r�
 gây hậu quả nghiêm trọng. `sold` lệch vài đơn không chết ai; **số dư tài khoản** thì tuyệt đối không được
 phi chuẩn hoá kiểu này.
 
+`products.price` và `price_before_discount` cũng là giá trị lưu dư — chép từ phân loại rẻ nhất (mục 3.9). Lý do
+giống `sold`: danh sách sản phẩm lọc và sắp theo giá trên từng trang, không nên join sang `product_variants` mỗi
+lần. Nguy cơ lệch thấp hơn `sold` nhiều vì chỉ một đường ghi duy nhất (admin lưu sản phẩm) phải nhớ tính lại.
+Tồn kho thì không lưu dư — lý do ở mục 3.9.
+
 ### 4.3. Soft delete: không bao giờ xoá thật sản phẩm
 
 Nếu `DELETE FROM products WHERE id = 12` trong khi sản phẩm đó đang được tham chiếu bởi `order_items`:
@@ -611,9 +749,10 @@ Giải pháp: cột `deleted_at DATETIME NULL`. "Xoá" nghĩa là `UPDATE produc
 Mọi truy vấn hiển thị đều thêm điều kiện `WHERE deleted_at IS NULL`.
 
 Nhờ có snapshot ở `order_items`, đơn hàng cũ vẫn hiển thị đầy đủ tên và giá sản phẩm kể cả khi sản phẩm
-đã bị gỡ bán — hai nguyên tắc này bổ trợ cho nhau.
+đã bị gỡ bán — hai nguyên tắc này bổ trợ cho nhau. `product_variants` theo đúng nguyên tắc này, vì cùng bị
+`order_items` tham chiếu (mục 3.9).
 
-> Entity `Product` mang `@SQLRestriction("deleted_at IS NULL")`, nên Hibernate tự thêm điều kiện đó vào mọi
+> Entity `Product` (và `ProductVariant`) mang `@SQLRestriction("deleted_at IS NULL")`, nên Hibernate tự thêm điều kiện đó vào mọi
 > câu JPQL/Criteria của nó — không phải nhớ viết tay ở từng câu query.
 
 **Cái bẫy kèm theo:** `@SQLRestriction` áp cho **mọi** câu query của entity, kể cả những câu hỏi
@@ -646,7 +785,8 @@ Tầng code kiểm tra là để báo lỗi thân thiện cho người dùng. T�
 không bao giờ sai**, kể cả khi có bug, có race condition, hay khi ai đó sửa tay bằng SQL.
 
 Cụ thể trong schema này: `UNIQUE` trên `users.email`, `categories.name` và `orders.order_code`,
-`UNIQUE(user_id, product_id)` trên `cart_items`, `CHECK` trên ba cột enum của `orders` (mục 3.6),
+`UNIQUE(user_id, variant_id)` trên `cart_items`, `UNIQUE(product_id, name)` trên `product_variants`, `CHECK` trên
+ba cột enum của `orders` (mục 3.6), `CHECK` tồn kho không âm và giá dương trên `product_variants` (mục 3.9),
 `NOT NULL` trên mọi cột bắt buộc, và `FOREIGN KEY` giữa các bảng.
 
 Với `UNIQUE`, câu kiểm tra ở tầng code ("email này có chưa?") chỉ chặn được request đến **sau**. Hai
@@ -680,36 +820,46 @@ giá trị cũ.
 
 Có ba cách xử lý:
 
-### Cách 1 — Trừ kho bằng một câu UPDATE có điều kiện (khuyến nghị cho v1)
+### Cách 1 — Trừ kho bằng một câu UPDATE có điều kiện (đang dùng)
 
 ```sql
+UPDATE product_variants
+SET quantity = quantity - :quantity
+WHERE id = :variantId AND quantity >= :quantity;      -- 0 dòng → không đủ hàng
+
 UPDATE products
-SET quantity = quantity - :quantity,
-    sold     = sold + :quantity
-WHERE id = :productId AND quantity >= :quantity;
+SET sold = sold + :quantity
+WHERE id = :productId;                                -- 0 dòng → sản phẩm vừa bị gỡ
 ```
 
-Câu lệnh này **đọc và ghi trong cùng một thao tác nguyên tử** — DB tự khoá dòng trong lúc thực thi.
-Kiểm tra số dòng bị ảnh hưởng: trả về `0` nghĩa là không đủ hàng → ném lỗi, rollback cả đơn.
+Câu đầu **đọc và ghi trong cùng một thao tác nguyên tử** — DB tự khoá dòng trong lúc thực thi.
+Kiểm tra số dòng bị ảnh hưởng: trả về `0` nghĩa là không đủ hàng → ném lỗi, rollback cả đơn. Kho nằm ở phân
+loại, còn `sold` là tổng của sản phẩm (mục 3.9), nên mỗi dòng đơn cần hai câu, trong cùng transaction.
 
 Ưu điểm: không cần cấu hình gì thêm, hiệu năng tốt. Nhược điểm: logic nằm trong câu SQL nên khó diễn đạt
 các quy tắc nghiệp vụ phức tạp.
 
-**Đang dùng ở:** `ProductRepository.decreaseStock` (JPQL `@Modifying`), gọi qua
-`ProductService.decreaseStock`. Ba hệ quả đo được khi cài đặt:
+**Đang dùng ở:** `ProductService.decreaseStock`, gọi hai câu JPQL `@Modifying` ở repository của phân loại và
+của sản phẩm. Các hệ quả cần nhớ:
 
 - **`@SQLRestriction` cũng áp vào câu `UPDATE` hàng loạt.** Hibernate tự nối thêm
-  `and (p1_0.deleted_at IS NULL)` vào câu trừ kho. Sản phẩm bị xoá mềm đúng lúc đang đặt hàng thì câu
-  này sửa `0` dòng → `409`, không có chuyện trừ kho của hàng đã gỡ. Nhưng điều ngược lại cũng đúng:
-  câu **cộng trả** kho khi huỷ đơn sẽ không đụng được vào sản phẩm đã xoá mềm — không được coi `0` dòng
-  ở đó là lỗi.
+  `and (deleted_at IS NULL)` vào cả hai câu. Phân loại bị gỡ đúng lúc đang đặt hàng thì câu trừ kho sửa `0` dòng
+  → `409`. Sản phẩm bị gỡ (phân loại vẫn còn) thì câu cộng `sold` sửa `0` dòng — câu đó cũng là chốt chặn, phải
+  ném `409` chứ không được bỏ qua, nếu không sẽ tạo đơn cho hàng đã gỡ. Nhưng điều ngược lại cũng đúng:
+  các câu **cộng trả** khi huỷ đơn sẽ không đụng được vào sản phẩm hay phân loại đã xoá mềm — không được coi `0`
+  dòng ở đó là lỗi.
 - **Câu `UPDATE` hàng loạt đi thẳng xuống DB, bỏ qua entity.** `Product` đang nằm trong bộ nhớ vẫn giữ
   `quantity` cũ; gọi setter của nó trong cùng transaction thì lúc commit Hibernate ghi đè số cũ lên số
   đúng. `@LastModifiedDate` cũng không chạy — `products.updated_at` giữ nguyên khi có người mua, đúng ý:
   cột đó phản ánh lúc **thông tin** sản phẩm bị sửa.
-- **Trừ kho theo thứ tự `product_id` tăng dần** (câu đọc giỏ có `ORDER BY p.id`). Đơn X mua [A, B] và
-  đơn Y mua [B, A] cùng lúc: nếu mỗi đơn khoá theo thứ tự riêng, X giữ A chờ B, Y giữ B chờ A — deadlock,
-  MySQL giết một bên (lỗi 1213 → `500`). Cùng một thứ tự thì Y chỉ phải chờ X, không có vòng tròn.
+- **Trừ kho theo thứ tự `(product_id, variant_id)` tăng dần** (câu đọc giỏ có `ORDER BY p.id, v.id`). Đơn X mua
+  [A, B] và đơn Y mua [B, A] cùng lúc: nếu mỗi đơn khoá theo thứ tự riêng, X giữ A chờ B, Y giữ B chờ A —
+  deadlock, MySQL giết một bên (lỗi 1213 → `500`). Cùng một thứ tự thì Y chỉ phải chờ X, không có vòng tròn.
+
+  Sắp theo `variant_id` thôi là **chưa đủ**, vì mỗi dòng đơn khoá hai dòng: phân loại rồi sản phẩm. X mua
+  A1 (id 1) và B1 (id 2), Y mua B2 (id 3) và A2 (id 4). Sắp theo id phân loại, X khoá A1 → A → B1 → B, còn Y khoá
+  B2 → B → A2 → A: hai bên vẫn khoá hai dòng **sản phẩm** theo thứ tự ngược nhau. Sắp theo sản phẩm trước thì
+  mọi đơn khoá sản phẩm theo cùng một thứ tự; phân loại thì luôn thuộc đúng một sản phẩm nên tự theo thứ tự đó.
 
 ### Cách 2 — Khoá lạc quan (optimistic locking)
 
@@ -733,7 +883,7 @@ nếu khoá nhiều dòng theo thứ tự khác nhau.
 **Đang dùng ở:** huỷ đơn — `OrderRepository.findByIdAndUserIdForUpdate` khoá **một** dòng `orders`
 (`... for update of o1_0`) trong một transaction ngắn. Admin đổi trạng thái đơn khoá cùng dòng đó qua
 `findByIdForUpdate` (không lọc `user_id`), nên hai thao tác này luôn chạy lần lượt. Không dùng cho tồn kho: trừ kho là một điều kiện
-gọn trong một câu `UPDATE` (cách 1), còn khoá bi quan trên `products` sẽ bắt mọi đơn cùng mua một món
+gọn trong một câu `UPDATE` (cách 1), còn khoá bi quan trên `product_variants` sẽ bắt mọi đơn cùng mua một món
 phải xếp hàng suốt cả transaction đặt hàng.
 
 > **Chọn gì ở đâu:** tồn kho dùng **cách 1**; huỷ đơn và đổi trạng thái đơn dùng **cách 3**. Bảng đo ngay
@@ -748,7 +898,7 @@ khôi phục ngay sau đó: đó là bằng chứng test bắt được lỗi, k
 
 | Kịch bản | Cơ chế bảo vệ | Code thật | Tạm làm sai |
 |---|---|---|---|
-| 20 người, mỗi người mua 1 món, kho còn **5** | `UPDATE … WHERE quantity >= ?` (cách 1) | 5 × `201`, 15 × `409`. Kho `0`, `sold 5` | Đổi thành đọc → kiểm bằng Java → ghi đè: **20 × `201`, bán vượt 15 món**, kho vẫn báo còn `3`, `sold 20` |
+| 20 người, mỗi người mua 1 món, kho còn **5** | `UPDATE product_variants … WHERE quantity >= ?` (cách 1) | 5 × `201`, 15 × `409`. Kho `0`, `sold 5` | Đổi thành đọc → kiểm bằng Java → ghi đè: **20 × `201`, bán vượt 15 món**, kho vẫn báo còn `3`, `sold 20` |
 | Một user gửi cùng lúc 2 request đặt đúng một dòng giỏ | đếm số dòng `DELETE` ở bước 7 (mục 6) | 1 × `201`, 1 × `409 Giỏ hàng vừa thay đổi`. 1 đơn, kho trừ 2 | Bỏ câu kiểm: **2 × `201`, một dòng giỏ thành 2 đơn**, kho trừ 4. Log: request sau `DELETE` được `0/1` dòng |
 | Gửi cùng lúc 5 request huỷ một đơn 2 món | `SELECT … FOR UPDATE` (cách 3) | 1 × `200`, 4 × `409 Đơn hàng đã được hủy trước đó`. Kho `+2` | Bỏ `@Lock`: **5 × `200`, kho `+10`, `sold = -8`** |
 | Admin chuyển `SHIPPING` cùng lúc khách huỷ, 10 lượt | cả hai API cùng `SELECT … FOR UPDATE` một dòng `orders` | Luôn 1 × `200` + 1 × `409`; kho chỉ đổi khi phía huỷ thắng | Chỉ admin bỏ khoá: **8/10 lượt cả hai `200`**, đơn `SHIPPING` mà kho đã `+2`. Chi tiết ở `API_SPEC.md` §9.1 |
@@ -770,13 +920,14 @@ POST /api/orders
 { cartItemIds: [1, 3], recipientName, recipientPhone, shippingAddress, paymentMethod }
 
  1. Đọc các cart_items theo id       → kiểm tra thuộc về user đang đăng nhập
- 2. Đọc products tương ứng           → kiểm tra chưa bị xoá (deleted_at IS NULL)
- 3. Với từng dòng:
-    UPDATE products SET quantity = quantity - n, sold = sold + n
-    WHERE id = ? AND quantity >= n  → dòng nào trả về 0 → ném lỗi, rollback tất cả
- 4. Tính subtotal, shipping_fee, total_amount
+ 2. Đọc phân loại + sản phẩm         → kiểm tra cả hai chưa bị xoá (deleted_at IS NULL)
+ 3. Với từng dòng, theo thứ tự (product_id, variant_id):
+    UPDATE product_variants SET quantity = quantity - n
+    WHERE id = ? AND quantity >= n  → 0 dòng → ném lỗi, rollback tất cả
+    UPDATE products SET sold = sold + n WHERE id = ?
+ 4. Tính subtotal, shipping_fee, total_amount   (giá lấy từ phân loại)
  5. INSERT orders                    → sinh order_code
- 6. INSERT order_items               → chép product_name, product_image, price từ products
+ 6. INSERT order_items               → chép tên sản phẩm, tên phân loại, ảnh, giá
  7. DELETE các cart_items đã đặt     → chỉ xoá dòng được chọn, dòng khác vẫn nằm trong giỏ
 ```
 
@@ -817,8 +968,9 @@ PUT /api/orders/{id}/cancel   { cancelledReason }
  1. SELECT orders ... FOR UPDATE      → khoá dòng đơn; request huỷ thứ hai phải chờ ở đây
  2. kiểm status ∈ {PENDING, CONFIRMED} → không thì 409, chưa đụng vào kho
  3. Với từng dòng:
-    UPDATE products SET quantity = quantity + n, sold = sold - n WHERE id = ?
-                                      → sản phẩm đã xoá mềm: 0 dòng, bỏ qua (không phải lỗi)
+    UPDATE product_variants SET quantity = quantity + n WHERE id = ?
+    UPDATE products SET sold = sold - n WHERE id = ?
+                                      → phân loại/sản phẩm đã xoá mềm: 0 dòng, bỏ qua (không phải lỗi)
  4. UPDATE orders SET status = 'CANCELLED', cancelled_reason = ?
 ```
 
@@ -828,7 +980,9 @@ Chi tiết và lý do từng bước: [`API_SPEC.md` §8.4](API_SPEC.md).
 
 ## 7. Lộ trình nâng cấp schema
 
-### v2.1 — `addresses` (sổ địa chỉ)
+Các bảng v2 còn lại, chưa làm. `product_variants` đã làm, ở mục 3.9.
+
+### `addresses` (sổ địa chỉ)
 
 ```
 addresses: id, user_id, recipient_name, phone, province, district, ward, street, is_default
@@ -838,38 +992,7 @@ Một user có nhiều địa chỉ, chọn một cái khi đặt hàng. v1 đan
 Lưu ý: dù có bảng này, `orders` **vẫn phải snapshot** địa chỉ vào các cột `recipient_*` chứ không chỉ lưu
 `address_id` — theo đúng nguyên tắc 4.1.
 
-### v2.2 — `product_variants` (phân loại hàng)
-
-**Đây là thay đổi lớn nhất còn lại.** Sản phẩm Shopee thật hầu như luôn có phân loại: áo có size S/M/L,
-màu đỏ/xanh — mỗi tổ hợp có **giá và tồn kho riêng**.
-
-```
-product_variants: id, product_id, sku, name ("Đỏ / Size M"), price, quantity, image
-```
-
-Khi thêm bảng này, `quantity` và `price` **chuyển từ `products` xuống `product_variants`**, và
-`cart_items` / `order_items` phải trỏ tới `variant_id` thay vì `product_id`.
-
-> **Quyết định cho dự án này: v1 KHÔNG làm variant.** Lý do:
->
-> 1. **Không có gì tiêu thụ nó** — chưa có giao diện chọn phân loại ở client nào.
-> 2. **Độ khó nhảy vọt** — variant tử tế (màu × size) cần tới 4 bảng lồng nhau, quá nặng khi mới học JPA.
-> 3. **Việc migration sau này tự nó là bài học giá trị** — di chuyển cột giữa các bảng trên hệ thống đã có
->    dữ liệu, giữ API không gãy: đó chính là công việc hằng ngày khi đi làm.
->
-> **Ba việc đã làm sẵn để migration sau này rẻ:**
->
-> - Dồn toàn bộ logic trừ/cộng kho vào **một chỗ**: `ProductService.decreaseStock()` / `increaseStock()`. Khi
->   cột `quantity` chuyển xuống bảng variant, chỉ hai method đó phải sửa.
-> - **Không trả entity thẳng ra API, luôn qua DTO.** DTO là lớp đệm: sau này `price` lấy từ đâu thì chỉ
->   sửa chỗ map, client không cần biết.
-> - **Quản lý schema bằng Flyway** (mục 9). V1 là baseline, nên variant sẽ là migration đầu tiên đổi dữ liệu
->   đang có — bài tập Flyway hoàn hảo vì có đủ: thêm bảng, di chuyển cột, chuyển dữ liệu cũ.
->
-> **Điều kiện kèm theo:** nếu làm variant, hãy làm **trước** voucher và thanh toán. Càng nhiều tính năng
-> dựng trên `products.quantity` thì càng khó gỡ.
-
-### v2.3 — `reviews`
+### `reviews`
 
 ```
 reviews: id, user_id, product_id, order_item_id, rating (1-5), comment, images, created_at
@@ -879,7 +1002,7 @@ tới một dòng thuộc đơn `status = DELIVERED`), và mỗi order_item ch�
 
 Khi có bảng này thì `products.rating` trở thành giá trị tính sẵn từ đây (xem 4.2).
 
-### v2.4 — `vouchers`
+### `vouchers`
 
 ```
 vouchers: id, code (UNIQUE), discount_type (PERCENT|FIXED), discount_value, min_order_amount,
@@ -905,14 +1028,14 @@ Khi có `shops`, một "đơn hàng" của khách mua từ 3 shop khác nhau th�
 
 ---
 
-## 8. Những thứ Shopee có mà v1 cố tình bỏ
+## 8. Những thứ Shopee có mà dự án cố tình bỏ
 
 Liệt kê để biết mình đang đứng ở đâu so với hệ thống thật, **không phải** để làm ngay:
 
 | Bỏ qua | Vì sao |
 |---|---|
 | Nhiều shop / người bán | Cần toàn bộ khu vực quản lý dành cho người bán |
-| Phân loại hàng (variant) | Xem v2.2 |
+| Phân loại hai tầng (màu × size, tự sinh tổ hợp) | Một tầng tên ghép đủ cho giá và kho theo từng tổ hợp; xem mục 3.9 |
 | Thanh toán online | Cần tích hợp cổng thanh toán, sandbox, webhook |
 | Tính phí ship theo khu vực | Cần tích hợp API đơn vị vận chuyển. v1 để phí cố định |
 | Chat người mua – người bán | Cần WebSocket, là một hệ thống riêng |
@@ -922,9 +1045,9 @@ Liệt kê để biết mình đang đứng ở đâu so với hệ thống th�
 
 ---
 
-## 9. Chốt lại cho v1
+## 9. Chốt lại
 
-Tám bảng ở mục 3, tuân thủ sáu nguyên tắc ở mục 4, xử lý tồn kho theo cách 1 ở mục 5, và luồng đặt hàng
+Chín bảng ở mục 3, tuân thủ sáu nguyên tắc ở mục 4, xử lý tồn kho theo cách 1 ở mục 5, và luồng đặt hàng
 theo đúng thứ tự ở mục 6.
 
 ### Schema do Flyway quản lý
@@ -933,17 +1056,45 @@ Mỗi thay đổi schema là một file SQL đánh số trong `BE/src/main/resou
 Flyway chạy những file mà DB đó chưa chạy, theo thứ tự version, và ghi lại từng file đã chạy (kèm checksum)
 vào bảng `flyway_schema_history`. Nhờ vậy mọi DB — máy dev, container của `docker-compose.yml` — đi qua đúng cùng một chuỗi thay đổi.
 
-- **`V1__baseline.sql`** là schema v1: tám bảng ở mục 3, kèm tên tường minh cho mọi ràng buộc. Không để
+- **`V1__baseline.sql`** là schema v1: tám bảng đầu ở mục 3, kèm tên tường minh cho mọi ràng buộc. Không để
   Hibernate tự sinh schema (`ddl-auto=update`): cách đó không có lịch sử thay đổi và không sửa được thứ đã tạo
   (khoá ngoại, `CHECK`, tên ràng buộc).
+- **`V2__product_variants.sql`** thêm phân loại hàng **trên DB đã có dữ liệu** — xem "Migration V2" ngay dưới.
 - **Không sửa file đã chạy.** Checksum lệch thì Flyway từ chối khởi động. Muốn đổi thì thêm `V2__...`.
 - **Hibernate chỉ kiểm, không tạo** (`ddl-auto=validate`): entity lệch bảng hay cột thì app không khởi động.
   Nó không kiểm index hay `CHECK` (bẫy ở mục 3.6).
 - **Dữ liệu mẫu tách khỏi schema**, nằm ở `db/seed` (`V1_1__demo_data.sql`: tài khoản, danh mục, sản phẩm, đơn
-  ở đủ trạng thái). Chỉ profile `demo` thêm thư mục đó vào `spring.flyway.locations`, nên môi trường không bật
-  profile chỉ có schema. Seed ghi `${image-base-url}` thay cho địa chỉ ảnh; Flyway thay bằng
-  `app.upload.public-url` lúc chạy. Version xen kẽ: seed của schema V1 là 1.1, của V2 sẽ là 2.1. File ảnh của
+  ở đủ trạng thái) và `V2_1__demo_variants.sql` (biến 4 sản phẩm có sẵn thành sản phẩm nhiều phân loại: size áo, dung lượng điện
+  thoại có bản hết hàng, đời máy của ốp lưng, màu × size giày với ảnh riêng từng màu). Chỉ profile `demo` thêm
+  thư mục đó vào `spring.flyway.locations`, nên môi trường không bật profile chỉ có schema. Seed ghi `${image-base-url}` thay cho địa chỉ ảnh; Flyway thay bằng
+  `app.upload.public-url` lúc chạy. Version xen kẽ: seed của schema V1 là 1.1, của V2 là 2.1. File ảnh của
   dữ liệu mẫu nằm trong jar (`src/main/resources/seed/images`); profile `demo` đặt
   `app.upload.seed-images-location` để `WebConfig` tìm ảnh ở đó khi thư mục upload không có. `./mvnw
   spring-boot:run` tự bật `demo` (thuộc tính `spring-boot.run.profiles` trong `pom.xml`), `docker-compose.yml`
   cũng đặt `SPRING_PROFILES_ACTIVE=demo`.
+
+### Migration V2: chuyển dữ liệu đang có sang phân loại
+
+Flyway chạy theo version: `1` → `1.1` (seed) → `2` → `2.1` (seed). Nên ở DB demo, V2 phải **chuyển cả dữ liệu
+mẫu** của 1.1 — 69 sản phẩm, giỏ hàng và đơn hàng — sang dạng mới, rồi 2.1 mới biến vài sản phẩm trong số đó thành sản phẩm nhiều phân loại. Ở DB
+không có seed, V2 chạy trên bảng rỗng, các câu chuyển dữ liệu không đụng dòng nào.
+
+Thứ tự trong file, mỗi bước dựa vào bước trước:
+
+1. `CREATE TABLE product_variants`.
+2. Mỗi sản phẩm → một phân loại mặc định: `INSERT INTO product_variants (product_id, name, price, …, quantity)
+   SELECT id, '', price, …, quantity FROM products`. **Kể cả sản phẩm đã xoá mềm** (`deleted_at` chép theo): đơn
+   cũ vẫn trỏ tới chúng, và bước 4 cần một phân loại cho mọi dòng đơn.
+3. `cart_items`: thêm `variant_id` (tạm cho `NULL`), điền bằng `UPDATE … JOIN product_variants`, rồi đặt
+   `NOT NULL` và khoá ngoại. Tạo `uq_cart_variant` **trước** khi bỏ `uq_cart_item`: khoá ngoại `fk_cart_user` đang
+   dựa vào index của `uq_cart_item` (mục 3.5), MySQL không cho bỏ index đó khi chưa có index khác thay. Sau đó bỏ
+   `fk_cart_product`, `idx_cart_product` và cột `product_id`.
+4. `order_items`: thêm `variant_id` và `variant_name` (`NULL` cho mọi đơn cũ — chúng mua sản phẩm không có phân
+   loại), điền `variant_id` như bước 3, đặt `NOT NULL`, khoá ngoại và index.
+5. `products`: bỏ cột `quantity` — sau bước 2 kho đã nằm ở phân loại.
+
+**MySQL không rollback được lệnh DDL** (`CREATE`, `ALTER`, `DROP` tự commit ngay). Migration hỏng giữa chừng thì
+DB nằm ở trạng thái nửa vời, Flyway ghi lần chạy là lỗi và không tự gỡ — phải sửa tay rồi `flyway repair`. Vì
+vậy file V2 được chạy thử trên DB dùng một lần (test Testcontainers) trước khi đụng DB dev, và DB dev được
+backup trước lần chạy đầu.
+

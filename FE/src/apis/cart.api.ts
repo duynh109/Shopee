@@ -7,8 +7,8 @@ const cartApi = {
   getCart() {
     return http.get<CartItem[]>(URL)
   },
-  // Sản phẩm đã có trong giỏ thì BE cộng dồn vào dòng cũ (API_SPEC §7.2)
-  addToCart(body: { productId: string; quantity: number }) {
+  // Phân loại đã có trong giỏ thì BE cộng dồn vào dòng cũ (API_SPEC §7.2)
+  addToCart(body: { variantId: string; quantity: number }) {
     return http.post<CartItem>(`${URL}/items`, body)
   },
   // quantity là giá trị tuyệt đối, không phải cộng thêm (API_SPEC §7.3)

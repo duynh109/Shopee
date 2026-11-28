@@ -10,9 +10,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.duynh.shopee.exception.ConflictException;
 import com.duynh.shopee.exception.FieldValidationException;
 import com.duynh.shopee.exception.NotFoundException;
-import com.duynh.shopee.product.Product;
 import com.duynh.shopee.product.ProductDeletedEvent;
 import com.duynh.shopee.product.ProductService;
+import com.duynh.shopee.product.ProductVariant;
+import com.duynh.shopee.product.VariantsRemovedEvent;
 import com.duynh.shopee.user.User;
 import com.duynh.shopee.user.UserService;
 
@@ -40,12 +41,12 @@ public class CartService {
     @Transactional
     public CartItemResponse addToCart(String email, AddToCartRequest request) {
         User user = userService.getEntityByEmail(email);
-        Product product = productService.getEntityById(request.productId());
-        CartItem item = cartItemRepository.findByUserIdAndProductId(user.getId(), product.getId())
-                .orElseGet(() -> new CartItem(user, product, 0));
+        ProductVariant variant = productService.getVariantById(request.variantId());
+        CartItem item = cartItemRepository.findByUserIdAndVariantId(user.getId(), variant.getId())
+                .orElseGet(() -> new CartItem(user, variant, 0));
 
         long total = (long) item.getQuantity() + request.quantity();
-        validateStock(product, total);
+        validateStock(variant, total);
         item.addQuantity(request.quantity());
         return CartItemResponse.from(cartItemRepository.saveAndFlush(item));
     }
@@ -55,7 +56,7 @@ public class CartService {
     public CartItemResponse updateQuantity(Long id, String email, UpdateCartItemRequest request) {
         User user = userService.getEntityByEmail(email);
         CartItem item = findOwnedOrThrow(id, user.getId());
-        validateStock(item.getProduct(), request.quantity());
+        validateStock(item.getVariant(), request.quantity());
         item.setQuantity(request.quantity());
         return CartItemResponse.from(cartItemRepository.saveAndFlush(item));
     }
@@ -83,8 +84,8 @@ public class CartService {
                 .orElseThrow(() -> new NotFoundException("Không tìm thấy sản phẩm trong giỏ hàng"));
     }
 
-    private void validateStock(Product product, long wanted) {
-        if (wanted > product.getQuantity()) {
+    private void validateStock(ProductVariant variant, long wanted) {
+        if (wanted > variant.getQuantity()) {
             throw new FieldValidationException("quantity", "Số lượng vượt quá số lượng sản phẩm trong kho");
         }
     }
@@ -121,5 +122,14 @@ public class CartService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void onProductDeleted(ProductDeletedEvent event) {
         cartItemRepository.deleteByProductId(event.productId());
+    }
+
+    // Như onProductDeleted: Spring gọi khi ProductService.updateProduct bỏ phân loại, cùng transaction với việc sửa
+    // sản phẩm. Không bật clearAutomatically ở câu DELETE: nó xoá persistence context trước khi các thay đổi của
+    // sản phẩm (deleted_at của phân loại, giá mới...) kịp ghi xuống DB.
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onVariantsRemoved(VariantsRemovedEvent event) {
+        cartItemRepository.deleteByVariantIdIn(event.variantIds());
     }
 }

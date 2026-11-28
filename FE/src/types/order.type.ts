@@ -4,11 +4,14 @@ export type OrderStatus = (typeof orderStatus)[keyof typeof orderStatus]
 export type PaymentMethod = 'COD' | 'BANK_TRANSFER'
 export type PaymentStatus = 'UNPAID' | 'PAID' | 'REFUNDED'
 
-// Tên, ảnh, giá là bản chụp lúc đặt hàng, không đọc động từ products (API_SPEC §2.6)
+// Tên, ảnh, giá là bản chụp lúc đặt hàng, không đọc động từ products (API_SPEC §2.6).
+// variantName null = phân loại mặc định (khác variants[].name ở sản phẩm, nơi nó là "")
 export interface OrderItem {
   id: string
   productId: string
+  variantId: string
   productName: string
+  variantName: string | null
   productImage: string
   price: number
   priceBeforeDiscount: number | null

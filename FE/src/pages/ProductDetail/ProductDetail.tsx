@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useParams } from 'react-router-dom'
 import DOMPurify from 'dompurify'
+import classNames from 'classnames'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import productApi from '../../apis/product.api'
@@ -14,7 +15,7 @@ import {
   rateSale
 } from '../../utils/utils'
 import { ProblemDetail } from '../../types/utils.type'
-import { Product as ProductType, ProductListConfig } from '../../types/product.type'
+import { Product as ProductType, ProductListConfig, Variant } from '../../types/product.type'
 import Product from '../ProductList/components/Product'
 import QuantityController from '../../components/QuantityController'
 import cartApi from '../../apis/cart.api'
@@ -35,6 +36,9 @@ function ProductDetailContent() {
   const navigate = useNavigate()
   const { isAuthenticated } = useContext(AppContext)
   const [buyCount, setBuyCount] = useState(1)
+  // Chỉ giữ id phân loại đã chọn; giá, tồn kho, ảnh luôn đọc từ product (dữ liệu server) theo id này
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null)
+  const [showVariantError, setShowVariantError] = useState(false)
   const { nameId } = useParams()
   const id = getIdFromNameId(nameId as string)
   const { data: productDetailData } = useQuery({
@@ -44,6 +48,9 @@ function ProductDetailContent() {
   const [currentIndexImages, setCurrentIndexImages] = useState([0, 5])
   const [activeImage, setActiveImage] = useState('')
   const product = productDetailData?.data
+  const variants = product?.variants ?? []
+  // Sản phẩm chỉ có một phân loại (thường là phân loại mặc định tên "") thì chọn sẵn nó, người mua không phải bấm gì
+  const variant = variants.length === 1 ? variants[0] : variants.find((v) => v.id === selectedVariantId)
   const imageRef = useRef<HTMLImageElement>(null)
   const currentImages = useMemo(
     () => (product ? product.images.slice(...currentIndexImages) : []),
@@ -67,7 +74,7 @@ function ProductDetailContent() {
   })
 
   const addToCartMutation = useMutation({
-    mutationFn: (body: { productId: string; quantity: number }) => cartApi.addToCart(body),
+    mutationFn: (body: { variantId: string; quantity: number }) => cartApi.addToCart(body),
     onError: (error) => {
       // Interceptor không hiện toast cho 422, nên tự hiện. Vượt tồn kho: errors.quantity (API_SPEC §7.2)
       if (isAxiosUnprocessableEntityError<ProblemDetail>(error)) {
@@ -118,6 +125,20 @@ function ProductDetailContent() {
     setBuyCount(value)
   }
 
+  const chooseVariant = (chosen: Variant) => {
+    setSelectedVariantId(chosen.id)
+    setShowVariantError(false)
+    // Đang chọn 5 cái mà phân loại mới chỉ còn 3 thì hạ xuống 3, không để BE trả 422 lúc bấm mua
+    setBuyCount((count) => Math.min(count, chosen.quantity))
+    if (chosen.image) setActiveImage(chosen.image)
+  }
+
+  // Chưa chọn phân loại thì hiện lời nhắc ngay dưới ô chọn thay vì gọi API (BE sẽ trả 422 "Vui lòng chọn phân loại hàng")
+  const requireVariant = () => {
+    if (!variant) setShowVariantError(true)
+    return variant
+  }
+
   // Trang sản phẩm là công khai nên người chưa đăng nhập vẫn thấy hai nút mua. Chặn ở đây thay vì gọi API: BE sẽ trả
   // 401 và interceptor hiểu đó là "phiên hết hạn" (hiện toast sai, vì họ chưa từng có phiên). Trả về true nếu đã chặn.
   const redirectToLoginIfNeeded = () => {
@@ -128,9 +149,10 @@ function ProductDetailContent() {
   }
 
   const addToCart = () => {
-    if (redirectToLoginIfNeeded()) return
+    const chosen = requireVariant()
+    if (!chosen || redirectToLoginIfNeeded()) return
     addToCartMutation.mutate(
-      { productId: product?.id as string, quantity: buyCount },
+      { variantId: chosen.id, quantity: buyCount },
       {
         onSuccess: () => {
           toast.success('Đã thêm sản phẩm vào giỏ hàng', { autoClose: 1000 })
@@ -141,11 +163,12 @@ function ProductDetailContent() {
   }
 
   // Mua ngay = thêm vào giỏ rồi sang thẳng trang đặt hàng chỉ với dòng giỏ vừa thêm.
-  // Lưu ý: sản phẩm đã có trong giỏ thì BE cộng dồn vào dòng cũ, nên đơn lấy theo số lượng SAU khi cộng.
+  // Lưu ý: phân loại đã có trong giỏ thì BE cộng dồn vào dòng cũ, nên đơn lấy theo số lượng SAU khi cộng.
   const buyNow = () => {
-    if (redirectToLoginIfNeeded()) return
+    const chosen = requireVariant()
+    if (!chosen || redirectToLoginIfNeeded()) return
     addToCartMutation.mutate(
-      { productId: product?.id as string, quantity: buyCount },
+      { variantId: chosen.id, quantity: buyCount },
       {
         onSuccess: async (response) => {
           // Chờ giỏ tải lại xong rồi mới chuyển trang, để trang đặt hàng đã có sẵn dòng vừa thêm trong cache
@@ -157,8 +180,15 @@ function ProductDetailContent() {
   }
 
   if (!product) return null
+  const showVariantPicker = variants.some((v) => v.name !== '')
+  // Chưa chọn phân loại thì tồn kho là tổng mọi phân loại, giá là khoảng thấp nhất – cao nhất (nếu các phân loại khác giá)
+  const stock = variant ? variant.quantity : variants.reduce((sum, v) => sum + v.quantity, 0)
   // Hết hàng thì khoá ô số lượng và hai nút mua. Không khoá thì bấm vào BE vẫn từ chối (422, "vượt quá số lượng trong kho")
-  const isOutOfStock = product.quantity <= 0
+  const isOutOfStock = stock <= 0
+  const maxPrice = Math.max(...variants.map((v) => v.price))
+  const isPriceRange = !variant && maxPrice !== product.price
+  // Variant và product cùng có price, priceBeforeDiscount: chưa chọn thì hiện giá của phân loại rẻ nhất (product.price)
+  const shownPrice = variant ?? product
   return (
     <div className='bg-gray-100 py-6'>
       <div className='container'>
@@ -246,35 +276,70 @@ function ProductDetailContent() {
                 </div>
               </div>
               <div className='mt-8 flex items-center bg-gray-50 px-5 py-4'>
-                <div className='text-3xl font-medium text-orange'>₫{formatCurrency(product.price)}</div>
-                {hasDiscount(product.priceBeforeDiscount, product.price) && (
+                <div className='text-3xl font-medium text-orange'>
+                  {isPriceRange
+                    ? `₫${formatCurrency(product.price)} - ₫${formatCurrency(maxPrice)}`
+                    : `₫${formatCurrency(shownPrice.price)}`}
+                </div>
+                {!isPriceRange && hasDiscount(shownPrice.priceBeforeDiscount, shownPrice.price) && (
                   <>
                     <div className='ml-3 text-gray-500 line-through'>
-                      ₫{formatCurrency(product.priceBeforeDiscount)}
+                      ₫{formatCurrency(shownPrice.priceBeforeDiscount)}
                     </div>
                     <div className='ml-3 bg-orange/10 px-1 text-xs font-bold text-orange'>
-                      -{rateSale(product.priceBeforeDiscount, product.price)}%
+                      -{rateSale(shownPrice.priceBeforeDiscount, shownPrice.price)}%
                     </div>
                   </>
                 )}
               </div>
-              <div className='mt-8 flex items-center'>
-                <div className='mr-12 text-gray-500'>Số Lượng</div>
+              {showVariantPicker && (
+                <div className={classNames('mt-8 p-2', { 'bg-red-50': showVariantError })}>
+                  <div className='flex items-baseline'>
+                    <div className='w-24 flex-shrink-0 text-gray-500'>Phân Loại</div>
+                    <div className='flex flex-wrap gap-2'>
+                      {variants.map((v) => {
+                        const isSelected = v.id === variant?.id
+                        return (
+                          // Hết hàng thì disabled: làm mờ và không bấm được, thay vì để người mua chọn rồi mới báo lỗi
+                          <button
+                            key={v.id}
+                            type='button'
+                            aria-pressed={isSelected}
+                            disabled={v.quantity <= 0}
+                            onClick={() => chooseVariant(v)}
+                            className={classNames(
+                              'min-w-20 rounded-sm border bg-white px-4 py-2 text-sm disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-300',
+                              isSelected
+                                ? 'border-orange text-orange'
+                                : 'border-gray-300 enabled:hover:border-orange enabled:hover:text-orange'
+                            )}
+                          >
+                            {v.name}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                  {showVariantError && <div className='mt-3 text-sm text-red-500'>Vui lòng chọn phân loại hàng</div>}
+                </div>
+              )}
+              <div className='mt-8 flex items-center px-2'>
+                <div className='w-24 flex-shrink-0 text-gray-500'>Số Lượng</div>
                 <QuantityController
                   onDecrease={handleBuyCount}
                   onIncrease={handleBuyCount}
                   onType={handleBuyCount}
                   value={buyCount}
-                  max={product.quantity}
+                  max={stock}
                   classNameWrapper={isOutOfStock ? 'pointer-events-none opacity-60' : ''}
                 />
                 {isOutOfStock ? (
                   <div className='ml-4 text-sm font-medium text-red-500'>Hết hàng</div>
                 ) : (
-                  <div className='ml-4 text-sm text-gray-500'>{product.quantity} sản phẩm có sẵn</div>
+                  <div className='ml-4 text-sm text-gray-500'>{stock} sản phẩm có sẵn</div>
                 )}
               </div>
-              <div className='mt-8 flex items-center'>
+              <div className='mt-8 flex items-center px-2'>
                 <button
                   onClick={addToCart}
                   disabled={addToCartMutation.isPending || isOutOfStock}

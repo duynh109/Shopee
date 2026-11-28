@@ -8,7 +8,7 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
-import com.duynh.shopee.product.Product;
+import com.duynh.shopee.product.ProductVariant;
 import com.duynh.shopee.user.User;
 
 import jakarta.persistence.*;
@@ -18,8 +18,8 @@ import lombok.Setter;
 
 @Getter
 @Entity
-@Table(name = "cart_items", uniqueConstraints = @UniqueConstraint(name = "uq_cart_item", columnNames = { "user_id",
-        "product_id" }))
+@Table(name = "cart_items", uniqueConstraints = @UniqueConstraint(name = "uq_cart_variant", columnNames = { "user_id",
+        "variant_id" }))
 @NoArgsConstructor
 @EntityListeners(AuditingEntityListener.class)
 public class CartItem {
@@ -32,9 +32,10 @@ public class CartItem {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private User user;
 
+    // Trỏ tới phân loại; sản phẩm thì lấy qua variant.getProduct(). Đọc dòng giỏ luôn JOIN FETCH cả hai (§7.6).
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "product_id", nullable = false)
-    private Product product;
+    @JoinColumn(name = "variant_id", nullable = false)
+    private ProductVariant variant;
 
     @Setter
     @Column(nullable = false)
@@ -48,9 +49,9 @@ public class CartItem {
     @Column(nullable = false)
     private Instant updatedAt;
 
-    public CartItem(User user, Product product, int quantity) {
+    public CartItem(User user, ProductVariant variant, int quantity) {
         this.user = user;
-        this.product = product;
+        this.variant = variant;
         this.quantity = quantity;
     }
 

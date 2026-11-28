@@ -194,7 +194,8 @@ nó; trừ/hoàn kho gọi `ProductService.decreaseStock()`/`increaseStock()`, �
 
 **Phát sự kiện thay vì gọi ngược.** Admin gỡ sản phẩm thì giỏ hàng phải dọn theo, nhưng
 `ProductService` không được gọi `CartService` vì chiều ngược lại đã có. `ProductService` chỉ phát
-`ProductDeletedEvent`; `CartService` tự đăng ký nghe bằng `@EventListener`. Mũi tên phụ thuộc chỉ còn
+`ProductDeletedEvent`; `CartService` tự đăng ký nghe bằng `@EventListener`. Admin bỏ một phân loại cũng vậy:
+`ProductService` phát `VariantsRemovedEvent`, `CartService` xoá các dòng giỏ của phân loại đó. Mũi tên phụ thuộc chỉ còn
 `cart → product`, và module nào muốn phản ứng khi sản phẩm bị gỡ (wishlist, chỉ mục tìm kiếm…) thì thêm
 listener, không phải sửa `ProductService`. Event của Spring mặc định chạy đồng bộ, trong cùng transaction
 với bên phát — nên vẫn "được ăn cả ngã về không"; muốn tách hẳn ra (chạy sau commit, hoặc chạy bất đồng
@@ -386,6 +387,8 @@ kèm Kubernetes, và Kubernetes tự nó đã là một thứ cần học riêng
 3. **Schema quản lý bằng Flyway migration**, dữ liệu mẫu nạp theo profile (`DATABASE_DESIGN.md` mục 9); cả hệ
    thống chạy bằng `docker compose up`. Test tích hợp chạy trên MySQL thật (Testcontainers), kể cả các ca
    request song song, cùng test FE và một luồng end-to-end, chạy trên GitHub Actions ở mỗi lần push.
+   Phân loại hàng là bảng thứ 9 (`product_variants`): migration V2 chuyển dữ liệu đang có sang, tồn kho trừ theo
+   phân loại với thứ tự khoá cố định để mua chéo không deadlock (`DATABASE_DESIGN.md` §3.9, §5).
    **Tiếp theo:** ảnh trên object storage (1.3), rồi Redis cache (1.2) — những thứ gần như chắc chắn gặp khi
    đi làm.
 4. **Level 3 trở lên:** chỉ đụng đến khi muốn học có chủ đích, không phải vì dự án cần.

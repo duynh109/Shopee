@@ -4,25 +4,25 @@
 
 Ứng dụng thương mại điện tử mô phỏng Shopee: backend REST API viết bằng Spring Boot và frontend React cho người
 mua, chung một repo. Người mua đi được trọn luồng: đăng ký → tìm và xem sản phẩm → giỏ hàng → đặt và huỷ đơn →
-hồ sơ và đổi mật khẩu. Backend theo chuẩn REST thông dụng của hệ sinh thái Java (trả DTO trần, lỗi theo RFC 9457,
+hồ sơ và đổi mật khẩu; sản phẩm có phân loại hàng (size, màu, dung lượng…) với giá, tồn kho và ảnh riêng. Backend theo chuẩn REST thông dụng của hệ sinh thái Java (trả DTO trần, lỗi theo RFC 9457,
 JWT kèm refresh token xoay vòng); thiết kế API và database ghi đầy đủ trong `docs/`.
 
 Chạy cả hệ thống (MySQL, backend, frontend) bằng một lệnh `docker compose up` — xem [Chạy thử](#chạy-thử).
 
 | Danh sách sản phẩm | Chi tiết sản phẩm |
 |---|---|
-| ![Danh sách sản phẩm: lọc theo danh mục, sắp xếp, phân trang](docs/screenshots/product-list.png) | ![Chi tiết sản phẩm: album ảnh, giá giảm, chọn số lượng](docs/screenshots/product-detail.png) |
+| ![Danh sách sản phẩm: lọc theo danh mục, sắp xếp, phân trang](docs/screenshots/product-list.png) | ![Chi tiết sản phẩm: chọn phân loại (hết hàng thì mờ), giá và ảnh đổi theo phân loại](docs/screenshots/product-detail.png) |
 | **Giỏ hàng** | **Đơn mua** |
-| ![Giỏ hàng: chọn món, tổng tiền và tiền tiết kiệm](docs/screenshots/cart.png) | ![Đơn mua: tab theo trạng thái đơn](docs/screenshots/orders.png) |
+| ![Giỏ hàng: tên phân loại từng món, tổng tiền và tiền tiết kiệm](docs/screenshots/cart.png) | ![Đơn mua: tab theo trạng thái đơn](docs/screenshots/orders.png) |
 
 ## Trạng thái
 
 | | Trạng thái |
 |---|---|
-| **Backend** | **Đủ 29 endpoint** (bảng ở `docs/API_SPEC.md` mục 1.10). Có: đăng ký, đăng nhập, đăng xuất bằng JWT kèm refresh token (xoay vòng, phát hiện token bị lộ, tự dọn token quá hạn); phân quyền USER/ADMIN theo từng nhóm endpoint; xử lý lỗi theo RFC 9457; hồ sơ cá nhân; danh mục; sản phẩm có phân trang, lọc, sắp xếp, album ảnh, xoá mềm; giỏ hàng; đặt hàng, xem đơn và huỷ đơn; admin xem mọi đơn, đổi trạng thái đơn theo máy trạng thái, xem danh sách người dùng; upload ảnh sản phẩm và avatar; gỡ sản phẩm thì tự dọn khỏi giỏ hàng của mọi người |
-| **Frontend** | Xong phần người mua: danh sách và chi tiết sản phẩm (tìm kiếm, lọc, phân trang), đăng ký/đăng nhập với refresh token tự đổi, giỏ hàng, đặt hàng (từ giỏ hoặc "Mua ngay"), đơn mua (tab trạng thái, chi tiết, huỷ), hồ sơ kèm avatar, đổi mật khẩu. Cách nối với API ở `docs/API_SPEC.md` mục 12. Chưa có màn quản trị |
+| **Backend** | **Đủ 29 endpoint** (bảng ở `docs/API_SPEC.md` mục 1.10). Có: đăng ký, đăng nhập, đăng xuất bằng JWT kèm refresh token (xoay vòng, phát hiện token bị lộ, tự dọn token quá hạn); phân quyền USER/ADMIN theo từng nhóm endpoint; xử lý lỗi theo RFC 9457; hồ sơ cá nhân; danh mục; sản phẩm có phân trang, lọc, sắp xếp, album ảnh, xoá mềm; phân loại hàng với giá và tồn kho riêng (admin thêm, bỏ, đổi tên phân loại; bỏ thì tự dọn khỏi giỏ); giỏ hàng; đặt hàng, xem đơn và huỷ đơn; admin xem mọi đơn, đổi trạng thái đơn theo máy trạng thái, xem danh sách người dùng; upload ảnh sản phẩm và avatar; gỡ sản phẩm thì tự dọn khỏi giỏ hàng của mọi người |
+| **Frontend** | Xong phần người mua: danh sách và chi tiết sản phẩm (tìm kiếm, lọc, phân trang, chọn phân loại: hết hàng thì mờ, giá và ảnh đổi theo phân loại), đăng ký/đăng nhập với refresh token tự đổi, giỏ hàng, đặt hàng (từ giỏ hoặc "Mua ngay"), đơn mua (tab trạng thái, chi tiết, huỷ), hồ sơ kèm avatar, đổi mật khẩu. Cách nối với API ở `docs/API_SPEC.md` mục 12. Chưa có màn quản trị |
 | **Đóng gói** | Schema quản lý bằng Flyway migration, dữ liệu mẫu là migration riêng bật theo profile. Mỗi nửa có Dockerfile; `docker-compose.yml` dựng cả hệ thống từ máy trống |
-| **Kiểm thử** | Test tích hợp gọi HTTP thật vào app chạy trên MySQL thật (Testcontainers): xác thực, refresh token, phân quyền, máy trạng thái đơn, tồn kho khi nhiều người mua cùng lúc. Test đơn vị cho FE (Vitest), một luồng end-to-end trên trình duyệt (Playwright). GitHub Actions chạy cả ba ở mỗi lần push — xem [Kiểm thử](#kiểm-thử) |
+| **Kiểm thử** | Test tích hợp gọi HTTP thật vào app chạy trên MySQL thật (Testcontainers): xác thực, refresh token, phân quyền, máy trạng thái đơn, tồn kho khi nhiều người mua cùng lúc (kể cả mua chéo nhiều phân loại không deadlock), migration chuyển dữ liệu cũ sang phân loại. Test đơn vị cho FE (Vitest), một luồng end-to-end trên trình duyệt (Playwright). GitHub Actions chạy cả ba ở mỗi lần push — xem [Kiểm thử](#kiểm-thử) |
 
 ## Cấu trúc
 
@@ -77,7 +77,7 @@ Toàn bộ thiết kế nằm trong `docs/` và khớp với code hiện tại:
 | File | Nội dung |
 |---|---|
 | [`docs/API_SPEC.md`](docs/API_SPEC.md) | Contract API giữa hai nửa. Mục **1.10** là bảng tổng hợp cả 29 endpoint: ai gọi được (công khai / đã đăng nhập / ADMIN), đã làm chưa, và màn frontend nào gọi tới kèm route của màn đó |
-| [`docs/DATABASE_DESIGN.md`](docs/DATABASE_DESIGN.md) | Schema 8 bảng, kèm lý do đằng sau từng quyết định (vì sao giỏ hàng không lưu giá, vì sao đơn hàng phải snapshot, vì sao chưa làm biến thể sản phẩm) |
+| [`docs/DATABASE_DESIGN.md`](docs/DATABASE_DESIGN.md) | Schema 9 bảng, kèm lý do đằng sau từng quyết định (vì sao giỏ hàng không lưu giá, vì sao đơn hàng phải snapshot, vì sao phân loại hàng chỉ một tầng) |
 | [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) | Lộ trình mở rộng khi lượng truy cập tăng — chưa cần cho phiên bản hiện tại |
 
 Vài quyết định thiết kế đáng chú ý ở backend:
@@ -136,7 +136,7 @@ cp .env.example .env    # rồi điền DB_PASSWORD và JWT_SECRET — cách t�
 ./mvnw spring-boot:run
 ```
 
-Lần chạy đầu, app tự tạo database `shopee_db`, rồi **Flyway** dựng 8 bảng và nạp dữ liệu mẫu. Không cần chạy
+Lần chạy đầu, app tự tạo database `shopee_db`, rồi **Flyway** dựng 9 bảng và nạp dữ liệu mẫu. Không cần chạy
 câu SQL nào bằng tay.
 
 Secret không nằm trong `application.properties`: file đó chỉ ghi `${JWT_SECRET}` và `${DB_PASSWORD}`, giá trị
@@ -151,7 +151,7 @@ API chạy ở `http://localhost:8081`. Ảnh upload lưu ở `BE/uploads/` (tí
 Schema nằm trong các file migration ở `BE/src/main/resources/db/migration`, chạy lúc
 app khởi động; Hibernate chỉ kiểm entity có khớp schema không (`docs/DATABASE_DESIGN.md` mục 9). Dữ liệu mẫu là
 migration riêng ở `db/seed`, chỉ chạy khi bật profile `demo` — `./mvnw spring-boot:run` và `docker compose` tự
-bật nó; chạy thẳng file jar thì không. Dữ liệu gồm 12 danh mục, 69 sản phẩm (207 ảnh nằm sẵn trong
+bật nó; chạy thẳng file jar thì không. Dữ liệu gồm 12 danh mục, 69 sản phẩm (4 trong số đó có nhiều phân loại: size, dung lượng, đời máy, màu × size; 207 ảnh nằm sẵn trong
 `BE/src/main/resources/seed/images`, lấy từ bộ dữ liệu mẫu miễn phí DummyJSON), 8 đơn ở đủ các trạng thái và 5
 món trong giỏ. Tài khoản, mật khẩu đều là `123456`: `admin@shopeeclone.vn` (ADMIN), `an.nguyen@gmail.com`,
 `linh.tran@gmail.com`, `minh.le@gmail.com`.

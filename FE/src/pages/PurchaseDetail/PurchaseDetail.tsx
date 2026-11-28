@@ -70,6 +70,7 @@ export default function PurchaseDetail() {
               </Link>
               <div className='ml-3 flex-grow'>
                 <div className='line-clamp-2'>{item.productName}</div>
+                {item.variantName && <div className='mt-1 text-gray-500'>Phân loại: {item.variantName}</div>}
                 <div className='mt-1 text-gray-500'>x{item.quantity}</div>
               </div>
               <div className='ml-3 flex-shrink-0 text-right'>

@@ -288,16 +288,19 @@ export default function Header() {
                           <div className='flex p-3 hover:bg-gray-100' key={cartItem.id}>
                             <div className='flex-shrink-0'>
                               <img
-                                src={cartItem.product.image}
+                                src={cartItem.variant.image ?? cartItem.product.image}
                                 alt={cartItem.product.name}
                                 className='size-10 object-cover'
                               />
                             </div>
                             <div className='ml-2 flex-grow overflow-hidden'>
                               <div className='truncate'>{cartItem.product.name}</div>
+                              {cartItem.variant.name && (
+                                <div className='truncate text-xs text-gray-500'>{cartItem.variant.name}</div>
+                              )}
                             </div>
                             <div className='ml-2 flex-shrink-0'>
-                              <span className='text-orange'>₫{formatCurrency(cartItem.product.price)}</span>
+                              <span className='text-orange'>₫{formatCurrency(cartItem.variant.price)}</span>
                             </div>
                           </div>
                         ))}

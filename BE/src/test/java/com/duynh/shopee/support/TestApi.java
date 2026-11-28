@@ -1,5 +1,7 @@
 package com.duynh.shopee.support;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -122,19 +124,90 @@ public class TestApi {
         return id(post("/api/admin/categories", Map.of("name", name), admin).expect(201));
     }
 
-    /** Một sản phẩm mới giá 100.000₫, còn `stock` cái, nằm trong một danh mục mới. */
-    public long createProduct(Session admin, int stock) {
+    /**
+     * Một sản phẩm mới trong một danh mục mới, mỗi phân loại giá 100.000₫ và còn `stock` cái.
+     * Không truyền tên phân loại → sản phẩm không có phân loại (một phân loại mặc định tên "", API_SPEC §5.5).
+     */
+    public long createProduct(Session admin, int stock, String... variantNames) {
+        List<String> names = variantNames.length == 0 ? List.of("") : List.of(variantNames);
+        List<Map<String, Object>> variants = new ArrayList<>();
+        for (String name : names) {
+            variants.add(Map.of("name", name, "price", 100_000, "quantity", stock));
+        }
         Map<String, Object> body = Map.of(
                 "name", "Sản phẩm test " + SEQUENCE.incrementAndGet(),
-                "price", 100_000,
-                "quantity", stock,
+                "variants", variants,
                 "categoryId", createCategory(admin));
         return id(post("/api/admin/products", body, admin).expect(201));
     }
 
-    /** Tồn kho hiện tại của sản phẩm, đọc qua API công khai. */
+    /**
+     * Một phần tử của variants[] trong body PUT sản phẩm. `id` null = thêm mới (hoặc dựng lại dòng đã gỡ cùng tên).
+     * Dùng HashMap vì Map.of không nhận giá trị null.
+     */
+    public static Map<String, Object> variant(Long id, String name, int price, int quantity) {
+        Map<String, Object> v = new HashMap<>();
+        v.put("id", id);
+        v.put("name", name);
+        v.put("price", price);
+        v.put("quantity", quantity);
+        return v;
+    }
+
+    /**
+     * Sửa sản phẩm, thay toàn bộ phân loại bằng `variants` (API_SPEC §5.5). Các field khác (tên, mô tả, ảnh, danh mục)
+     * chép lại từ GET, vì PUT ghi đè cả sản phẩm: bỏ trống là xoá.
+     */
+    public Response putVariants(Session admin, long productId, List<Map<String, Object>> variants) {
+        JsonNode product = get("/api/products/" + productId, null).expect(200).body();
+        List<String> images = new ArrayList<>();
+        product.get("images").forEach(url -> images.add(url.asString()));
+        Map<String, Object> body = new HashMap<>();
+        body.put("name", product.get("name").asString());
+        body.put("description", product.get("description").isNull() ? null : product.get("description").asString());
+        body.put("image", product.get("image").isNull() ? null : product.get("image").asString());
+        body.put("images", images);
+        body.put("categoryId", product.get("category").get("id").asString());
+        body.put("variants", variants);
+        return put("/api/admin/products/" + productId, body, admin);
+    }
+
+    /**
+     * Thêm một phân loại (giá 100.000₫, còn `stock` cái) vào sản phẩm đã có, giữ nguyên các phân loại đang có; trả về
+     * id phân loại mới. Dùng để có id phân loại xen kẽ giữa hai sản phẩm — điều kiện để thử thứ tự khoá ở
+     * DATABASE_DESIGN.md §5.
+     */
+    public long addVariant(Session admin, long productId, String name, int stock) {
+        List<Map<String, Object>> variants = new ArrayList<>();
+        for (JsonNode v : get("/api/products/" + productId, null).expect(200).body().get("variants")) {
+            variants.add(variant(Long.parseLong(v.get("id").asString()), v.get("name").asString(),
+                    v.get("price").asInt(), v.get("quantity").asInt()));
+        }
+        variants.add(variant(null, name, 100_000, stock));
+        for (JsonNode v : putVariants(admin, productId, variants).expect(200).body().get("variants")) {
+            if (v.get("name").asString().equals(name)) {
+                return Long.parseLong(v.get("id").asString());
+            }
+        }
+        throw new AssertionError("Không thấy phân loại " + name + " trong response");
+    }
+
+    /** Id các phân loại còn bán của sản phẩm, theo thứ tự hiển thị. */
+    public List<Long> variantIds(long productId) {
+        List<Long> ids = new ArrayList<>();
+        for (JsonNode v : get("/api/products/" + productId, null).expect(200).body().get("variants")) {
+            ids.add(Long.parseLong(v.get("id").asString()));
+        }
+        return ids;
+    }
+
+    /** Tổng tồn kho của mọi phân loại của sản phẩm, đọc qua API công khai. */
     public int stockOf(long productId) {
-        return get("/api/products/" + productId, null).expect(200).body().get("quantity").asInt();
+        int total = 0;
+        for (JsonNode v : get("/api/products/" + productId, null).expect(200).body().get("variants")) {
+            total += v.get("quantity").asInt();
+        }
+        return total;
     }
 
     /** Số đã bán của sản phẩm. */
@@ -144,9 +217,22 @@ public class TestApi {
 
     // ---- Giỏ hàng, đơn hàng ----
 
-    /** Thêm vào giỏ, trả về id dòng giỏ. Trả 200 chứ không 201: sản phẩm đã có trong giỏ thì cộng dồn (§7.2). */
+    /**
+     * Thêm sản phẩm KHÔNG có phân loại vào giỏ (gửi id phân loại mặc định của nó), trả về id dòng giỏ.
+     * Sản phẩm có nhiều phân loại thì báo lỗi ngay: test phải nói rõ phân loại nào, qua {@link #addVariantToCart}.
+     */
     public long addToCart(Session user, long productId, int quantity) {
-        return id(post("/api/cart/items", Map.of("productId", productId, "quantity", quantity), user).expect(200));
+        List<Long> variants = variantIds(productId);
+        if (variants.size() != 1) {
+            throw new IllegalArgumentException("Sản phẩm " + productId + " có " + variants.size()
+                    + " phân loại, dùng addVariantToCart");
+        }
+        return addVariantToCart(user, variants.get(0), quantity);
+    }
+
+    /** Thêm vào giỏ theo phân loại. Trả 200 chứ không 201: phân loại đã có trong giỏ thì cộng dồn (§7.2). */
+    public long addVariantToCart(Session user, long variantId, int quantity) {
+        return id(post("/api/cart/items", Map.of("variantId", variantId, "quantity", quantity), user).expect(200));
     }
 
     /** Đặt hàng (COD) với các dòng giỏ đã chọn; trả nguyên response để test tự kiểm 201 hay 409. */
@@ -160,9 +246,15 @@ public class TestApi {
         return post("/api/orders", body, user);
     }
 
-    /** Mua `quantity` cái của sản phẩm: thêm vào giỏ rồi đặt ngay; trả về id đơn. */
+    /** Mua `quantity` cái của sản phẩm không có phân loại: thêm vào giỏ rồi đặt ngay; trả về id đơn. */
     public long buy(Session user, long productId, int quantity) {
         long cartItemId = addToCart(user, productId, quantity);
+        return id(placeOrder(user, List.of(cartItemId)).expect(201));
+    }
+
+    /** Như {@link #buy} nhưng theo phân loại. */
+    public long buyVariant(Session user, long variantId, int quantity) {
+        long cartItemId = addVariantToCart(user, variantId, quantity);
         return id(placeOrder(user, List.of(cartItemId)).expect(201));
     }
 

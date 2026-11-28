@@ -8,14 +8,14 @@ import com.duynh.shopee.support.IntegrationTest;
 
 /**
  * Không bật profile demo: Flyway chỉ dựng schema, không nạp dữ liệu mẫu — đúng như môi trường thật.
- * App khởi động được nghĩa là Hibernate `validate` thấy 8 entity khớp schema V1.
+ * App khởi động được nghĩa là Hibernate `validate` thấy 9 entity khớp schema sau V2.
  */
 class MigrationIT extends IntegrationTest {
 
     @Test
     void khongBatProfileDemo_chiChayMigrationSchema() {
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank",
-                String.class)).containsExactly("1");
+                String.class)).containsExactly("1", "2");
     }
 
     @Test
