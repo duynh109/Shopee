@@ -66,7 +66,10 @@ thì cập nhật cột "Màn FE" ở §1.10 cùng lúc.
   test tích hợp chạy không có profile, trừ `SeedMigrationIT`. DB dev đã nạp seed thì luôn chạy với `demo`: khi đã có `V2`, thiếu profile là
   Flyway báo migration 1.1 "not resolved locally" và app không khởi động. Seed viết `${image-base-url}` thay cho
   địa chỉ ảnh.
-- **FE: `priceBeforeDiscount` có thể `null`** (sản phẩm và dòng đơn hàng; `null` = không giảm giá). Dùng
+- **FE: giá, tồn kho, ảnh của một món lấy từ phân loại** (`variant` ở dòng giỏ, phần tử `variants[]` đã chọn), không
+  từ `product`: `product.price` là giá thấp nhất của cả sản phẩm, tính tiền theo nó là sai tiền. Phân loại tên `""` là
+  phân loại mặc định — không hiện ô chọn; ở dòng đơn hàng nó thành `variantName: null`.
+- **FE: `priceBeforeDiscount` có thể `null`** (sản phẩm, phân loại và dòng đơn hàng; `null` = không giảm giá). Dùng
   `hasDiscount()` ở `FE/src/utils/utils.ts` trước khi hiện giá gạch hay `-x%`: `formatCurrency(null)` ra `₫0` còn
   `rateSale` ra `-Infinity`.
 - **FE: upload file phải khai `Content-Type: multipart/form-data` ngay ở request.** Instance axios đặt sẵn

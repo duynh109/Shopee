@@ -33,7 +33,7 @@ export default function Checkout() {
   // Chỉ lấy các dòng giỏ có trong danh sách đã chọn. Đọc từ giỏ (cache dùng chung với trang Giỏ hàng) chứ không
   // truyền cả dòng qua state, để giá và tồn kho luôn là bản mới nhất.
   const items = (cartData?.data ?? []).filter((item) => cartItemIds?.includes(item.id))
-  const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0)
+  const subtotal = items.reduce((sum, item) => sum + item.variant.price * item.quantity, 0)
 
   // Điền sẵn từ hồ sơ. Hồ sơ lưu lúc đăng nhập nên có thể cũ, và người dùng sửa được ngay trên form
   const {
@@ -150,16 +150,23 @@ export default function Checkout() {
           <div className='mt-4 divide-y divide-gray-100'>
             {items.map((item) => (
               <div key={item.id} className='flex items-center py-3 text-sm'>
-                <img src={item.product.image} alt={item.product.name} className='size-16 flex-shrink-0 object-cover' />
-                <Link
-                  to={`${path.home}${generateNameId({ name: item.product.name, id: item.product.id })}`}
-                  className='mx-3 line-clamp-2 flex-grow'
-                >
-                  {item.product.name}
-                </Link>
-                <div className='w-28 text-right text-gray-500'>₫{formatCurrency(item.product.price)}</div>
+                <img
+                  src={item.variant.image ?? item.product.image}
+                  alt={item.product.name}
+                  className='size-16 flex-shrink-0 object-cover'
+                />
+                <div className='mx-3 flex-grow'>
+                  <Link
+                    to={`${path.home}${generateNameId({ name: item.product.name, id: item.product.id })}`}
+                    className='line-clamp-2'
+                  >
+                    {item.product.name}
+                  </Link>
+                  {item.variant.name && <div className='mt-1 text-gray-500'>Phân loại: {item.variant.name}</div>}
+                </div>
+                <div className='w-28 text-right text-gray-500'>₫{formatCurrency(item.variant.price)}</div>
                 <div className='w-16 text-right text-gray-500'>x{item.quantity}</div>
-                <div className='w-32 text-right text-orange'>₫{formatCurrency(item.product.price * item.quantity)}</div>
+                <div className='w-32 text-right text-orange'>₫{formatCurrency(item.variant.price * item.quantity)}</div>
               </div>
             ))}
           </div>

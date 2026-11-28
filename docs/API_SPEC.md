@@ -374,10 +374,9 @@ một app riêng, không nhét vào FE người mua.
 
 ⁷ `Cart` gọi để hiển thị giỏ; `Checkout` đọc lại để lấy các dòng đã chọn; `Header` gọi để hiện con số trên icon giỏ hàng.
 
-⁸ **BE đã chuyển sang phân loại hàng, FE chưa** (§2.3 `variants[]`, §2.4 `variant`, §2.6 `variantId`/`variantName`,
-§5.5). FE vẫn gửi `productId` khi thêm vào giỏ và đọc `quantity` của sản phẩm, nên các màn ở cột "Màn FE" của những
-dòng này chưa chạy đúng với BE hiện tại. Số đo trong phần mô tả các endpoint này là của dạng trước khi có
-phân loại, trừ chỗ ghi rõ đã đo lại.
+⁸ Các màn này dùng phân loại hàng (§2.3 `variants[]`, §2.4 `variant`, §2.6 `variantId`/`variantName`): giá, tồn kho,
+ảnh của một món đọc từ phân loại, thêm vào giỏ gửi `variantId`. Số đo (số câu SQL, thời gian) trong phần mô tả các
+endpoint này là của dạng trước khi có phân loại, trừ chỗ ghi rõ đã đo lại.
 
 ² **Hai tầng kiểm tra, đừng lẫn lộn.** Cột này chỉ nói về tầng thứ nhất.
 
@@ -1902,7 +1901,7 @@ nữa) vẫn nằm lại trên đĩa, chưa có việc dọn. Cũng chưa giới
 | JWT secret, mật khẩu DB | ✅ `application.properties` chỉ ghi `${JWT_SECRET}` / `${DB_PASSWORD}`, không có giá trị mặc định — thiếu thì app không khởi động và báo tên biến. Giá trị lấy từ biến môi trường, hoặc file `BE/.env` (không commit, mẫu ở `BE/.env.example`). Secret cũ còn trong lịch sử git không ký được token nữa: thử ký token ADMIN bằng nó → `401 token-invalid` | — |
 | Schema DB | ✅ Flyway: `V1__baseline.sql` dựng 8 bảng với tên ràng buộc tường minh, `V2__product_variants.sql` thêm `product_variants` và chuyển dữ liệu có sẵn sang đó, Hibernate chỉ `validate`; dữ liệu mẫu là migration riêng chỉ chạy ở profile `demo` (`DATABASE_DESIGN.md` mục 9) | Đổi schema = thêm file migration mới |
 | Entity & DTO | ✅ 9 entity khớp schema sau V2 (Hibernate `validate` lúc khởi động); mọi response là DTO (§2), không trả entity | — |
-| Phân loại hàng (`product_variants`) | 🟡 BE xong: migration V2 chuyển sản phẩm, giỏ, đơn có sẵn sang phân loại mặc định (`VariantMigrationIT`); giỏ, đặt hàng, trừ và hoàn kho theo phân loại, khoá theo `(product_id, variant_id)` có test mua chéo song song (`StockConcurrencyIT`); admin tạo sản phẩm kèm `variants[]`, sửa thì thêm, bỏ (dọn giỏ), dựng lại, đổi tên chéo phân loại (`ProductVariantIT`); seed `V2_1` cho 4 sản phẩm mẫu nhiều phân loại, giá sản phẩm khớp phân loại rẻ nhất (`SeedMigrationIT`). FE chưa nối (⁸ ở §1.10) | Màn chọn phân loại ở FE |
+| Phân loại hàng (`product_variants`) | ✅ BE: migration V2 chuyển sản phẩm, giỏ, đơn có sẵn sang phân loại mặc định (`VariantMigrationIT`); giỏ, đặt hàng, trừ và hoàn kho theo phân loại, khoá theo `(product_id, variant_id)` có test mua chéo song song (`StockConcurrencyIT`); admin tạo sản phẩm kèm `variants[]`, sửa thì thêm, bỏ (dọn giỏ), dựng lại, đổi tên chéo phân loại (`ProductVariantIT`); seed `V2_1` cho 4 sản phẩm mẫu nhiều phân loại, giá sản phẩm khớp phân loại rẻ nhất (`SeedMigrationIT`). FE: trang sản phẩm có ô chọn phân loại (phân loại hết hàng bị làm mờ; giá, tồn kho, ảnh đổi theo phân loại đang chọn; chưa chọn thì hiện khoảng giá và tổng tồn kho), giỏ, đặt hàng, đơn mua hiện tên phân loại và tính tiền theo giá phân loại | Admin chưa có màn sửa phân loại (⁶) |
 | Entity CartItem | ✅ Entity + 5 endpoint, `UNIQUE(user_id, variant_id)`, quyền sở hữu ở tầng service | — |
 | Entity Order / OrderItem | ✅ Entity + 4 endpoint §8, có test chạy song song (`StockConcurrencyIT`, `DATABASE_DESIGN.md` §5) | — |
 | Máy trạng thái đơn | ✅ `PUT /api/admin/orders/{id}/status`: đủ 25 cặp chuyển, huỷ thì hoàn kho, COD giao xong thành `PAID`, khoá chung dòng với khách huỷ (§9.1) | — |
@@ -1911,7 +1910,7 @@ nữa) vẫn nằm lại trên đĩa, chưa có việc dọn. Cũng chưa giới
 | Upload ảnh | ✅ `MultipartFile`, kiểm magic number, tên UUID, tối đa 1MB → `413`, phục vụ ở `/images/**` (§9.4) | File không dùng tới vẫn nằm trên đĩa; chuyển object storage khi chạy nhiều server |
 | Phân trang / lọc | ✅ `GET /api/products` (`Pageable` + `Specification`), `GET /api/orders` và `GET /api/admin/orders` (`Pageable` + lọc `status`), `GET /api/admin/users` | — |
 | Tranh chấp ràng buộc `UNIQUE` | ✅ Hai request cùng lúc cùng đụng một `UNIQUE` (`users.email`, `categories.name`, `cart_items(user_id, variant_id)`, `orders.order_code`): request đến sau nhận `409`, thử lại là đúng; các vi phạm ràng buộc khác vẫn `500` (§1.6) | — |
-| Kiểm thử tự động | ✅ BE: test tích hợp gọi HTTP thật trên MySQL do Testcontainers dựng (`*IT`, `./mvnw verify`) — migration và seed (kể cả chuyển dữ liệu của V2), xác thực, refresh token kể cả đổi song song, phân quyền hai tầng, máy trạng thái đơn, tồn kho và huỷ đơn song song, mua chéo hai sản phẩm nhiều phân loại, admin sửa phân loại; test đơn vị cho 25 cặp chuyển trạng thái. FE: Vitest cho hàm tiện ích, luật validate, cache khi đăng xuất. E2E: Playwright một luồng mua hàng trên hệ thống dựng bằng Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E mới có luồng mua hàng chính |
+| Kiểm thử tự động | ✅ BE: test tích hợp gọi HTTP thật trên MySQL do Testcontainers dựng (`*IT`, `./mvnw verify`) — migration và seed (kể cả chuyển dữ liệu của V2), xác thực, refresh token kể cả đổi song song, phân quyền hai tầng, máy trạng thái đơn, tồn kho và huỷ đơn song song, mua chéo hai sản phẩm nhiều phân loại, admin sửa phân loại; test đơn vị cho 25 cặp chuyển trạng thái. FE: Vitest cho hàm tiện ích, luật validate, cache khi đăng xuất. E2E: Playwright một luồng mua hàng có chọn phân loại trên hệ thống dựng bằng Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E mới có luồng mua hàng chính |
 
 ---
 
