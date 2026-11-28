@@ -69,7 +69,7 @@ export default function AsideFilter({ queryConfig, categories }: Props) {
     <div className='py-4'>
       <Link
         to={path.home}
-        className={classNames('flex items-center font-bold', {
+        className={classNames('flex items-center font-bold transition-colors hover:text-orange', {
           'text-orange': !category
         })}
       >
@@ -102,7 +102,7 @@ export default function AsideFilter({ queryConfig, categories }: Props) {
                     category: categoryItem.id
                   }).toString()
                 }}
-                className={classNames('relative px-1', {
+                className={classNames('relative px-1 transition-colors hover:text-orange', {
                   'font-semibold text-orange': isActive
                 })}
               >
