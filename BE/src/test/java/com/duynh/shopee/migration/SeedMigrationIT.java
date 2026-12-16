@@ -14,7 +14,7 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Bật profile demo trên một DB trống: Flyway chạy schema (1), dữ liệu mẫu (1.1), chuyển sang phân loại hàng (2), rồi
- * dữ liệu mẫu cho phân loại (2.1), và dữ liệu đó dùng được thật.
+ * dữ liệu mẫu cho phân loại (2.1), đổi URL ảnh thành key (3), và dữ liệu đó dùng được thật.
  * Đổi profile nên lớp này có context riêng, container riêng — dữ liệu mẫu không lẫn với dữ liệu của test khác.
  */
 @ActiveProfiles("demo")
@@ -23,7 +23,7 @@ class SeedMigrationIT extends IntegrationTest {
     @Test
     void chayDuSchemaVaDuLieuMau() {
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank",
-                String.class)).containsExactly("1", "1.1", "2", "2.1");
+                String.class)).containsExactly("1", "1.1", "2", "2.1", "3");
     }
 
     @Test

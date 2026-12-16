@@ -24,8 +24,8 @@
 
 Mọi endpoint đều nằm dưới prefix `/api`. Lý do dùng prefix thay vì đặt ở root:
 
-- Tách bạch API với tài nguyên tĩnh khi cùng một server phục vụ cả hai (ảnh upload nằm ở `/images/**`,
-  không lẫn với `/api/**`).
+- Tách bạch API với tài nguyên tĩnh nếu sau này cùng một server phục vụ cả hai (hiện BE không phục vụ file nào:
+  ảnh nằm trên S3, đọc qua CloudFront — §9.4).
 - Nếu đặt BE sau nginx thì chỉ cần một rule `location /api/ { proxy_pass http://localhost:8081; }` (bản Docker
   hiện tại không làm vậy: nginx chỉ phục vụ FE, trình duyệt gọi thẳng cổng 8081).
 - Dễ mở rộng sang versioning sau này (`/api/v1`, `/api/v2`) nếu cần.
@@ -36,7 +36,7 @@ Mọi endpoint đều nằm dưới prefix `/api`. Lý do dùng prefix thay vì 
 |---|---|---|
 | **Ghi thẳng vào từng controller** (khuyến nghị) | `@RequestMapping("/api/products")` | Rõ ràng, nhìn controller là biết full path |
 | Cấu hình tập trung | `configurer.addPathPrefix("/api", HandlerTypePredicate.forAnnotation(RestController.class))` trong `WebMvcConfigurer` | Chỉ áp cho `@RestController`, file tĩnh vẫn ở root |
-| `server.servlet.context-path=/api` | 1 dòng trong properties | Prefix **mọi thứ**, kể cả file tĩnh và trang lỗi → ảnh upload cũng bị đẩy vào `/api` |
+| `server.servlet.context-path=/api` | 1 dòng trong properties | Prefix **mọi thứ**, kể cả file tĩnh và trang lỗi |
 
 Dự án dùng cách 1: mở controller ra là thấy full path, không phải nhớ có cấu hình nào thêm prefix.
 
@@ -120,7 +120,7 @@ không hỏi DB — đổi `role` trong DB chỉ có hiệu lực khi access tok
 | Loại | Quy ước | Ví dụ |
 |---|---|---|
 | Field trong JSON | **camelCase** | `priceBeforeDiscount`, `orderCode`, `shippingFee` |
-| Đường dẫn URL | **kebab-case** | `/api/cart/items`, `/api/users/me/avatar` |
+| Đường dẫn URL | **kebab-case** | `/api/cart/items`, `/api/users/me/avatar/upload-url` |
 | Giá trị enum | **UPPER_SNAKE_CASE** | `PENDING`, `BANK_TRANSFER` |
 
 camelCase là mặc định của Jackson và đúng convention Java — không cần cấu hình gì thêm.
@@ -145,10 +145,10 @@ camelCase là mặc định của Jackson và đúng convention Java — không 
 | `404` | Không tìm thấy tài nguyên |
 | `405` | Đường dẫn đúng nhưng sai HTTP method |
 | `409` | Xung đột trạng thái (huỷ đơn đã giao, hết hàng khi đặt), hoặc hai request cùng lúc trùng một ràng buộc `UNIQUE` |
-| `413` | File upload vượt dung lượng cho phép (ảnh > 1MB) |
 | `415` | Thiếu hoặc sai `Content-Type` |
 | `422` | **Lỗi validate dữ liệu đầu vào** |
 | `500` | Lỗi server |
+| `503` | Dịch vụ bên ngoài mà endpoint cần không dùng được — hiện chỉ có kho ảnh S3 (§9.4) |
 
 **Phân biệt 401 / 422 / 409** — chỗ này hay nhầm:
 - `422` = dữ liệu gửi lên **sai định dạng** (email sai cú pháp, mật khẩu dưới 6 ký tự, số lượng âm).
@@ -205,10 +205,10 @@ code không phân biệt được hai ca đó.
 | `404` | `/errors/not-found` | Không tìm thấy tài nguyên |
 | `405` | `/errors/method-not-allowed` | Sai HTTP method |
 | `409` | `/errors/conflict` | Xung đột trạng thái; hoặc hai request cùng lúc đụng một ràng buộc `UNIQUE` (xem dưới) |
-| `413` | `/errors/content-too-large` | File upload vượt 1MB (§9.4) |
-| `415` | `/errors/unsupported-media-type` | Thiếu hoặc sai `Content-Type`. `title` nhắc đúng loại endpoint cần: `application/json`, hoặc `multipart/form-data` với hai endpoint upload |
+| `415` | `/errors/unsupported-media-type` | Thiếu hoặc sai `Content-Type` — mọi endpoint có body đều nhận `application/json` |
 | `422` | `/errors/validation` | Dữ liệu đầu vào không hợp lệ |
 | `500` | `/errors/internal-server-error` | Lỗi không lường trước |
+| `503` | `/errors/storage-unavailable` | BE không có khoá AWS hoặc không gọi được S3, nên không ký được URL upload hay kiểm được ảnh (§9.4). Xem ảnh không bị ảnh hưởng |
 
 **Lỗi 422** có thêm field mở rộng `errors`, key phải **trùng tên field** FE gửi lên:
 
@@ -306,13 +306,22 @@ chỉ trượt `@Pattern`.
 |---|---|---|
 | Thời gian | Chuỗi ISO-8601 UTC | `"2026-09-16T08:30:00.000Z"` |
 | Tiền | Số nguyên VND, **không** có phần thập phân | `3190000` |
-| Ảnh | URL đầy đủ | `"http://localhost:8081/images/abc.jpg"` |
+| Ảnh | URL đầy đủ, ghép từ `app.storage.public-url` + key | `"https://d111111abcdef8.cloudfront.net/82d308f4-89c6-41ad-af00-7a7608583d1f.jpg"` |
+
+**Ảnh: API nói bằng URL, DB lưu key.** Key là tên object trong bucket (`<UUID>.jpg` hoặc `.png`, do BE sinh); DB chỉ lưu
+key (`DATABASE_DESIGN.md` §3.10), BE ghép `app.storage.public-url` vào lúc trả ra. Đổi domain ảnh = đổi một dòng cấu
+hình, không sửa ô nào trong DB. Chiều ngược lại, mọi field ảnh gửi lên phải là URL có đúng dạng đó — thường là `url`
+nhận từ §9.4 hoặc URL lấy từ chính API; URL khác (ảnh ở trang ngoài, đường dẫn tự chế) → `422`.
 
 ### 1.9. CORS
 
 FE chạy ở `http://localhost:3000`, BE ở `http://localhost:8081` → khác origin, nên CORS được bật trong
 `SecurityConfig`: cho phép origin `http://localhost:3000`, method `GET, POST, PUT, DELETE, OPTIONS`,
 header `Authorization` và `Content-Type`.
+
+**CORS của bucket S3 là một cấu hình khác**, đặt ở bucket chứ không ở BE: bước trình duyệt `PUT` file thẳng lên S3
+(§9.4) cũng là request khác origin. Bucket cho phép origin `http://localhost:3000`, method `PUT`, header
+`content-type` và `x-amz-tagging`. Đọc ảnh bằng `<img>` qua CloudFront không cần CORS.
 
 
 ### 1.10. Bảng quyền: ai gọi được API nào
@@ -332,8 +341,8 @@ Ba mức quyền dùng trong toàn bộ tài liệu này:
 | `POST` | `/api/auth/logout` | 🌐 Công khai ¹ | ✅ | `Header` ³ | mọi màn `MainLayout` |
 | `POST` | `/api/auth/refresh-token` | 🌐 Công khai ¹ | ✅ | interceptor `utils/http.ts` ⁴ | — |
 | `GET` | `/api/users/me` | 🔒 Đã đăng nhập ² | ✅ | `Profile` | `/user/profile` |
-| `PUT` | `/api/users/me` | 🔒 Đã đăng nhập ² | ✅ | `Profile`, `ChangePassword` | `/user/profile`, `/user/password` |
-| `POST` | `/api/users/me/avatar` | 🔒 Đã đăng nhập ² | ✅ | `Profile` | `/user/profile` |
+| `PUT` | `/api/users/me` | 🔒 Đã đăng nhập ² | 🟡 ⁹ | `Profile`, `ChangePassword` | `/user/profile`, `/user/password` |
+| `POST` | `/api/users/me/avatar/upload-url` | 🔒 Đã đăng nhập ² | 🟡 ⁹ | `Profile` | `/user/profile` |
 | `GET` | `/api/products` | 🌐 Công khai | ✅ ⁸ | `ProductList`, `ProductDetail` ⁵ | `/`, `/:nameId` |
 | `GET` | `/api/products/{id}` | 🌐 Công khai | ✅ ⁸ | `ProductDetail` | `/:nameId` |
 | `GET` | `/api/categories` | 🌐 Công khai | ✅ | `ProductList` (thanh lọc) | `/` |
@@ -349,10 +358,10 @@ Ba mức quyền dùng trong toàn bộ tài liệu này:
 | `POST` | `/api/admin/categories` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `PUT` | `/api/admin/categories/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `DELETE` | `/api/admin/categories/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
-| `POST` | `/api/admin/products` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
-| `PUT` | `/api/admin/products/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
+| `POST` | `/api/admin/products` | 👑 ADMIN | 🟡 ⁹ | chưa có màn admin ⁶ | — |
+| `PUT` | `/api/admin/products/{id}` | 👑 ADMIN | 🟡 ⁹ | chưa có màn admin ⁶ | — |
 | `DELETE` | `/api/admin/products/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
-| `POST` | `/api/admin/upload-image` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
+| `POST` | `/api/admin/images/upload-url` | 👑 ADMIN | 🟡 ⁹ | chưa có màn admin ⁶ | — |
 | `GET` | `/api/admin/orders` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `PUT` | `/api/admin/orders/{id}/status` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `GET` | `/api/admin/users` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
@@ -377,6 +386,10 @@ một app riêng, không nhét vào FE người mua.
 ⁸ Các màn này dùng phân loại hàng (§2.3 `variants[]`, §2.4 `variant`, §2.6 `variantId`/`variantName`): giá, tồn kho,
 ảnh của một món đọc từ phân loại, thêm vào giỏ gửi `variantId`. Số đo (số câu SQL, thời gian) trong phần mô tả các
 endpoint này là của dạng trước khi có phân loại, trừ chỗ ghi rõ đã đo lại.
+
+⁹ 🟡 = **contract đã đổi sang ảnh trên S3 (§9.4), BE và FE chưa cài.** Hai endpoint upload multipart cũ
+(`POST /api/admin/upload-image`, `POST /api/users/me/avatar`) được thay bằng hai endpoint xin URL upload; ba endpoint
+ghi ảnh vào sản phẩm hoặc avatar thêm bước kiểm object trên S3 và lỗi `422` tương ứng.
 
 ² **Hai tầng kiểm tra, đừng lẫn lộn.** Cột này chỉ nói về tầng thứ nhất.
 
@@ -417,7 +430,7 @@ chưa đăng nhập không dò được API có những đường dẫn nào. C�
   "dateOfBirth": "1998-05-20",
   "address": "Hà Nội",
   "phone": "0912345678",
-  "avatar": "http://localhost:8081/images/avatar-1.jpg",
+  "avatar": "https://d111111abcdef8.cloudfront.net/5b0e6c1d-3f0a-4c8e-9a51-7d2f4e1b9c03.jpg",
   "createdAt": "2026-09-16T08:30:00.000Z",
   "updatedAt": "2026-09-16T08:30:00.000Z"
 }
@@ -441,10 +454,10 @@ chưa đăng nhập không dò được API có những đường dẫn nào. C�
 {
   "id": "12",
   "name": "Áo thun nam cổ tròn",
-  "image": "http://localhost:8081/images/ao-thun-1.jpg",
+  "image": "https://d111111abcdef8.cloudfront.net/e9d8ef75-2c4b-4f7a-8d1e-0b6a3c5f9e21.jpg",
   "images": [
-    "http://localhost:8081/images/ao-thun-1.jpg",
-    "http://localhost:8081/images/ao-thun-2.jpg"
+    "https://d111111abcdef8.cloudfront.net/e9d8ef75-2c4b-4f7a-8d1e-0b6a3c5f9e21.jpg",
+    "https://d111111abcdef8.cloudfront.net/1a7c3e90-6b2d-4e58-a9f4-c83d0e5b7a16.jpg"
   ],
   "price": 79000,
   "priceBeforeDiscount": 129000,
@@ -454,7 +467,7 @@ chưa đăng nhập không dò được API có những đường dẫn nào. C�
   "description": "<p>Chất liệu cotton 100%...</p>",
   "variants": [
     { "id": "31", "name": "Trắng / M", "price": 79000, "priceBeforeDiscount": 129000, "quantity": 100, "image": null },
-    { "id": "32", "name": "Đen / M", "price": 89000, "priceBeforeDiscount": null, "quantity": 38, "image": "http://localhost:8081/images/ao-thun-den.jpg" }
+    { "id": "32", "name": "Đen / M", "price": 89000, "priceBeforeDiscount": null, "quantity": 38, "image": "https://d111111abcdef8.cloudfront.net/c4f2a8d6-9e1b-4a73-b05c-2d8e6f1a3b47.jpg" }
   ],
   "category": { "id": "1", "name": "Áo thun" },
   "createdAt": "2026-09-16T08:30:00.000Z",
@@ -496,7 +509,7 @@ cần biết còn hàng hay không, và để trả được nó phải đọc p
 {
   "id": "12",
   "name": "Áo thun nam cổ tròn",
-  "image": "http://localhost:8081/images/ao-thun-1.jpg",
+  "image": "https://d111111abcdef8.cloudfront.net/e9d8ef75-2c4b-4f7a-8d1e-0b6a3c5f9e21.jpg",
   "price": 79000,
   "priceBeforeDiscount": 129000,
   "sold": 520,
@@ -599,7 +612,7 @@ Công thức: `totalAmount = subtotal + shippingFee - discount`. v1 để `shipp
   "variantId": "31",
   "productName": "Áo thun nam cổ tròn",
   "variantName": "Trắng / M",
-  "productImage": "http://localhost:8081/images/ao-thun-1.jpg",
+  "productImage": "https://d111111abcdef8.cloudfront.net/e9d8ef75-2c4b-4f7a-8d1e-0b6a3c5f9e21.jpg",
   "price": 79000,
   "priceBeforeDiscount": 129000,
   "quantity": 2
@@ -880,7 +893,7 @@ Cập nhật profile. Tất cả field đều optional — gửi field nào cậ
   "phone": "0912345678",
   "address": "Hà Nội",
   "dateOfBirth": "1998-05-20",
-  "avatar": "http://localhost:8081/images/avatar-1.jpg",
+  "avatar": "https://d111111abcdef8.cloudfront.net/5b0e6c1d-3f0a-4c8e-9a51-7d2f4e1b9c03.jpg",
   "password": "matkhaucu",
   "newPassword": "matkhaumoi"
 }
@@ -888,6 +901,9 @@ Cập nhật profile. Tất cả field đều optional — gửi field nào cậ
 - Đổi mật khẩu dùng chung endpoint này: gửi kèm `password` (mật khẩu hiện tại) + `newPassword`.
 - Nếu `password` sai → `422` với `errors: { "password": "Mật khẩu không đúng" }`.
   Gửi `newPassword` mà thiếu `password` cũng `422`, với `errors.password = "Vui lòng nhập mật khẩu hiện tại"`.
+- **`avatar`** phải là `url` nhận từ §4.3 sau khi đã `PUT` file lên S3 (hoặc chính avatar hiện tại). Avatar khác avatar
+  hiện tại thì BE kiểm object trên S3 trước khi ghi (§9.4 bước 3); sai thì `422` ở `errors.avatar`, và không field nào
+  được ghi.
 - **Không** cho đổi `email` và `roles` qua endpoint này. Request DTO không khai báo hai field đó,
   nên client có gửi kèm thì Jackson cũng bỏ qua — không cần code chặn riêng.
 - **`null` nghĩa là "đừng đổi", không phải "xoá về trống".** JSON không gửi field và JSON gửi
@@ -906,24 +922,22 @@ Cập nhật profile. Tất cả field đều optional — gửi field nào cậ
 
 **Response `200`** — user sau khi cập nhật.
 
-### 4.3. `POST /api/users/me/avatar`
+### 4.3. `POST /api/users/me/avatar/upload-url`
 
 **Quyền:** 🔒 **Đã đăng nhập**
 
 **Màn FE:** `Profile` — route `/user/profile`
 
-**Request**: `multipart/form-data`, field name là `image`. Tối đa 1 MiB, nội dung phải là JPEG hoặc PNG.
+Xin một URL để trình duyệt tải ảnh avatar thẳng lên S3. Request, response, các lỗi giống hệt endpoint của admin ở
+§9.4, chỉ khác quyền.
 
-**Response `201`**
 ```json
-{ "url": "http://localhost:8081/images/82d308f4-89c6-41ad-af00-7a7608583d1f.jpg" }
+POST /api/users/me/avatar/upload-url   { "contentType": "image/jpeg", "size": 48213 }
+→ 200 { "uploadUrl": "https://…amazonaws.com/…?X-Amz-Signature=…", "headers": { … }, "url": "https://…cloudfront.net/….jpg" }
 ```
-> Trả object có field `url` chứ không trả chuỗi trần — sau này muốn kèm thêm `width`, `size` thì không
-> phải đổi contract. FE lấy URL này rồi gọi tiếp `PUT /api/users/me` với field `avatar`.
 
-Endpoint này chỉ lưu file, **không** sửa `users.avatar`. Luật validate, các lỗi, cách lưu và cách phục vụ
-ảnh dùng chung với upload ảnh sản phẩm — xem §9.4. Đã kiểm cả luồng của FE: upload → `PUT /api/users/me`
-với `avatar` là URL vừa nhận → `200`, rồi `GET` URL đó → `200 image/jpeg`.
+Endpoint này **không** sửa `users.avatar`. Đổi avatar trên FE là ba bước: gọi endpoint này → `PUT` file lên
+`uploadUrl` → `PUT /api/users/me` với `avatar` là `url` vừa nhận (§4.2). BE kiểm file ở bước cuối (§9.4 bước 3).
 
 ---
 
@@ -1087,9 +1101,14 @@ Nghĩa nghiệp vụ: *"còn sản phẩm là không xoá được danh mục, k
 `images[]` lưu ở bảng `product_images` (`DATABASE_DESIGN.md` §3.4), nối bằng
 `@OneToMany(mappedBy = "product", cascade = ALL, orphanRemoval = true)` kèm `@OrderBy("sortOrder ASC")`.
 
-- `POST` và `PUT` nhận **mảng URL**; thứ tự trong mảng chính là `sort_order`. Mỗi URL không được rỗng và
-  tối đa 255 kí tự (cột `url VARCHAR(255)`); sai thì `422` với key chỉ đúng phần tử, ví dụ `errors["images[1]"]`.
-- `PUT` **thay toàn bộ album**: ảnh cũ không còn trong mảng sẽ bị xoá khỏi DB nhờ `orphanRemoval`.
+- `POST` và `PUT` nhận **mảng URL**; thứ tự trong mảng chính là `sort_order`. Mỗi URL phải đúng dạng ở §1.8 (thường
+  là `url` nhận từ §9.4); sai thì `422` với key chỉ đúng phần tử, ví dụ `errors["images[1]"]`. Cột
+  `product_images.url` lưu key, không lưu URL (`DATABASE_DESIGN.md` §3.10).
+- **Chỉ ảnh mới với sản phẩm mới được kiểm trên S3** (§9.4 bước 3): ở `POST` là mọi ảnh; ở `PUT` là ảnh chưa có
+  trong `image`, `images[]` hay `variants[].image` hiện tại của sản phẩm. Gửi lại nguyên album cũ để sửa giá thì không
+  gọi S3 lần nào.
+- `PUT` **thay toàn bộ album**: ảnh cũ không còn trong mảng sẽ bị xoá khỏi DB nhờ `orphanRemoval`. File trên S3
+  thì giữ: đơn cũ có thể vẫn trỏ tới nó (`order_items.product_image`, §2.6).
 - Chỉ `GET /api/products/{id}` trả `images[]`; danh sách không trả (§2.3), nên câu truy vấn danh sách
   không đụng tới bảng ảnh.
 
@@ -1675,7 +1694,7 @@ profile `demo` nạp (`DATABASE_DESIGN.md` mục 9).
 | `POST` | `/api/admin/products` | Tạo sản phẩm kèm phân loại — body `{ name, description?, image?, images?, variants, categoryId }`, rule ở bảng dưới, ý nghĩa của `variants` ở §5.5 |
 | `PUT` | `/api/admin/products/{id}` | Sửa sản phẩm, thay toàn bộ phân loại (§5.5) |
 | `DELETE` | `/api/admin/products/{id}` | Xoá sản phẩm — **soft delete**, xem `DATABASE_DESIGN.md` mục 4.3 |
-| `POST` | `/api/admin/upload-image` | Upload ảnh sản phẩm, `multipart/form-data`, trả `{ url }` — xem §9.4 |
+| `POST` | `/api/admin/images/upload-url` | Xin URL để tải ảnh sản phẩm thẳng lên S3 — body `{ contentType, size }`, trả `{ uploadUrl, headers, url }`, xem §9.4 |
 | `GET` | `/api/admin/orders` | Xem tất cả đơn hàng (mọi user), có phân trang + lọc theo status |
 | `PUT` | `/api/admin/orders/{id}/status` | Đổi trạng thái đơn — body `{ status, cancelledReason? }`, xem §9.1 |
 | `GET` | `/api/admin/users` | Danh sách user, có phân trang |
@@ -1692,9 +1711,12 @@ Rule của body tạo/sửa sản phẩm (`ProductRequest`), sai thì `422` kèm
 | `variants[].price` | Bắt buộc, > 0 |
 | `variants[].priceBeforeDiscount` | Tuỳ chọn, > 0; `null` = không giảm giá |
 | `variants[].quantity` | Bắt buộc, ≥ 0 |
-| `variants[].image` | Tuỳ chọn, tối đa 255 kí tự; `null` = dùng ảnh bìa sản phẩm |
-| `image` | Tuỳ chọn, tối đa 255 kí tự |
-| `images[]` | Tuỳ chọn; từng phần tử không rỗng, tối đa 255 kí tự (§5.4) |
+| `variants[].image` | Tuỳ chọn, URL ảnh đúng dạng §1.8; `null` = dùng ảnh bìa sản phẩm |
+| `image` | Tuỳ chọn, URL ảnh đúng dạng §1.8 |
+| `images[]` | Tuỳ chọn; từng phần tử là URL ảnh đúng dạng §1.8 (§5.4) |
+
+Ba field ảnh còn qua thêm bước kiểm object trên S3 nếu ảnh mới với sản phẩm (§5.4, §9.4 bước 3); lỗi ở đúng key của
+field, ví dụ `errors["variants[0].image"]`.
 | `categoryId` | Bắt buộc; danh mục không tồn tại → `404` (§6.3) |
 
 ### 9.1. `PUT /api/admin/orders/{id}/status` — đổi trạng thái đơn
@@ -1803,86 +1825,158 @@ chuỗi `password`, cũng không có tiền tố BCrypt `$2a$`.
 index `created_at` nên MySQL sắp xếp cả bảng (`EXPLAIN`: `ALL`, `Using filesort`). Với v1 thì chấp nhận
 được; khi số user lớn thì thêm index như `idx_order_created`.
 
-### 9.4. Upload ảnh: `POST /api/admin/upload-image` và `POST /api/users/me/avatar`
+### 9.4. Upload ảnh: `POST /api/admin/images/upload-url` và `POST /api/users/me/avatar/upload-url`
 
-Hai endpoint dùng chung `ImageStorageService.store()` và chỉ khác nhau ở quyền: ảnh sản phẩm thì 👑 ADMIN,
-avatar thì 🔒 đã đăng nhập. Cả hai **chỉ lưu file và trả URL**, không ghi DB. FE lấy URL đó rồi gửi tiếp
-trong `POST`/`PUT /api/admin/products` (field `image`, `images[]`) hoặc `PUT /api/users/me` (field `avatar`).
+Ảnh nằm trên **AWS S3**, trình duyệt đọc qua **CloudFront**. BE không nhận byte ảnh nào: nó chỉ **ký** cho trình duyệt
+một URL được phép ghi đúng một file vào bucket trong 5 phút, rồi kiểm file đó lúc FE gắn nó vào sản phẩm hay avatar.
+Nhờ vậy mọi BE (chạy bao nhiêu server cũng được) thấy cùng một kho ảnh, và file ảnh không đi qua BE.
 
-**Request:** `multipart/form-data`, một field tên `image`.
-```bash
-curl -X POST http://localhost:8081/api/admin/upload-image \
-  -H "Authorization: Bearer <token>" -F "image=@ao-thun.jpg"
+| Thuật ngữ | Nghĩa ở đây |
+|---|---|
+| **Bucket** | Kho chứa file trên S3, riêng tư: không ai đọc hay ghi trực tiếp được nếu không có quyền |
+| **Object**, **key** | Một file trong bucket, và tên của nó. Key do BE sinh: `<UUID>.jpg` hoặc `<UUID>.png`. DB lưu key (§1.8) |
+| **Presigned URL** | URL tới một object, kèm chữ ký do BE tạo bằng khoá AWS của nó. Ai cầm URL cũng làm được **đúng một việc** đã ký (ở đây: `PUT` vào đúng key đó, với đúng các header đã ký) tới khi URL hết hạn — mà không cần khoá AWS |
+| **CloudFront** | CDN của AWS đứng trước bucket. Là đường duy nhất để đọc ảnh: URL S3 trực tiếp trả `403` |
+| **Tag** | Cặp khoá–giá trị gắn vào object. Ảnh vừa tải lên mang `status=pending` (xem "File không ai dùng") |
+
+Hai endpoint giống hệt nhau, chỉ khác quyền: ảnh sản phẩm thì 👑 ADMIN, avatar (§4.3) thì 🔒 đã đăng nhập. Không
+endpoint nào ghi DB.
+
+#### Luồng ba bước
+
+```
+1. FE → BE   POST /api/users/me/avatar/upload-url   { contentType, size }
+             ← 200 { uploadUrl, headers, url }
+2. FE → S3   PUT <uploadUrl>, kèm đúng các header trong `headers`, body = byte của file
+             ← 200 (S3 trả lời, BE không biết gì về request này)
+3. FE → BE   PUT /api/users/me { "avatar": "<url>" }     (hoặc POST/PUT /api/admin/products với image, images[], variants[].image)
+             BE kiểm object trên S3 rồi mới ghi DB  ← 200
 ```
 
-**Response `201`** — tạo ra một file mới, nên theo §1.6 là `201`:
+#### Bước 1 — xin URL
+
+**Request**
 ```json
-{ "url": "http://localhost:8081/images/43b94864-6a4d-4e6f-8888-fa052744d0f6.png" }
+POST /api/admin/images/upload-url
+{ "contentType": "image/png", "size": 183402 }
 ```
 
-**Các lỗi**
+| Field | Rule | Sai thì `422` |
+|---|---|---|
+| `contentType` | `image/jpeg` hoặc `image/png` | `errors.contentType = "Chỉ nhận ảnh PNG hoặc JPEG"` |
+| `size` | Số byte của file, từ 1 tới 1.048.576 (1 MiB) | thiếu hoặc ≤ 0: `errors.size = "Vui lòng chọn ảnh"`; lớn hơn: `errors.size = "Ảnh tải lên tối đa 1MB"` |
+
+`size` để báo lỗi ngay cho người dùng, trước khi tải file. Client khai gì cũng được nên BE kiểm lại kích thước thật ở
+bước 3.
+
+**Response `200`**
+```json
+{
+  "uploadUrl": "https://<bucket>.s3.ap-southeast-1.amazonaws.com/43b94864-6a4d-4e6f-8888-fa052744d0f6.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=…&X-Amz-Date=…&X-Amz-Expires=300&X-Amz-SignedHeaders=…&X-Amz-Signature=…",
+  "headers": { "Content-Type": "image/png", "x-amz-tagging": "status=pending" },
+  "url": "https://d111111abcdef8.cloudfront.net/43b94864-6a4d-4e6f-8888-fa052744d0f6.png"
+}
+```
+
+| Field | Dùng để |
+|---|---|
+| `uploadUrl` | Đích của bước 2. Hết hạn sau 5 phút |
+| `headers` | Header bước 2 **phải** gửi, đúng từng chữ. Chúng nằm trong chữ ký, nên FE gửi nguyên map này chứ không tự viết |
+| `url` | Địa chỉ ảnh sau khi tải xong: hiện xem trước, rồi gửi ở bước 3 |
+
+**`200` chứ không phải `201`:** lúc ký chưa có gì được tạo, cả ở DB lẫn trên S3 — object chỉ xuất hiện ở bước 2, và
+chỉ nếu FE thật sự tải lên. Theo §1.6 đây là POST mang tính hành động.
+
+**Key do BE sinh**, đuôi theo `contentType`. Client không chọn được tên, nên không ghi đè được file có sẵn và không ký
+tự nào của client đi vào key.
+
+#### Bước 2 — trình duyệt `PUT` file lên S3
+
+```js
+await fetch(uploadUrl, { method: 'PUT', headers, body: file })
+```
+
+- Dùng **`fetch` trần**, không dùng instance axios ở §12.1: instance gắn `Authorization: Bearer …`, mà S3 từ chối
+  request mang hai cách xác thực cùng lúc (chữ ký trong URL và header `Authorization`).
+- Lỗi ở bước này do **S3** trả, dạng XML, không phải `ProblemDetail`: thiếu hoặc sai một header trong `headers` →
+  `403 SignatureDoesNotMatch`; quá 5 phút → `403` `Request has expired`.
+- Request khác origin (từ `localhost:3000` sang S3) nên cần CORS **của bucket** (§1.9).
+
+#### Bước 3 — BE kiểm file lúc gắn
+
+Presigned URL ép được key, header và thời hạn, **không ép được nội dung**: byte nào `PUT` lên cũng thành object, kể cả
+một trang HTML khai `Content-Type: image/png`, hay một file 30 MB. Nên BE kiểm khi URL được gửi tới
+`PUT /api/users/me` (`avatar`) hoặc `POST`/`PUT /api/admin/products` (`image`, `images[]`, `variants[].image`).
+
+Chỉ kiểm URL **mới với bản ghi đó** (§4.2, §5.4): sửa tên một sản phẩm 10 ảnh không gọi S3 lần nào. Với mỗi URL mới,
+theo thứ tự, dừng ở lỗi đầu tiên:
+
+| | Kiểm | Sai thì `422`, câu ở đúng key của field |
+|---|---|---|
+| 1 | URL bắt đầu bằng `app.storage.public-url`, phần còn lại đúng dạng key do BE sinh (§1.8). Kiểm ở DTO, không gọi S3 | `Ảnh không hợp lệ, vui lòng tải ảnh lên lại` |
+| 2 | `HEAD` object: có tồn tại | `Ảnh chưa được tải lên hoặc đã hết hạn` |
+| 3 | Kích thước (từ `HEAD`) ≤ 1 MiB | `Ảnh tải lên tối đa 1MB` |
+| 4 | `GET` 8 byte đầu (`Range: bytes=0-7`) khớp *magic number* — JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A` — **và** khớp `Content-Type` của object | `Chỉ nhận ảnh PNG hoặc JPEG` |
+| 5 | Qua hết: gỡ tag `status=pending` | — |
+
+Hỏng ở dòng 3 hoặc 4 thì BE **xoá object**, nhưng chỉ khi nó còn tag `status=pending` — tức chưa gắn vào đâu. Một request
+cố ý gửi URL của ảnh đang dùng ở chỗ khác không xoá được ảnh đó. Có lỗi thì không ghi gì vào DB.
+
+**Vì sao kiểm nội dung, không tin thứ client khai.** Bản làm sai lấy đuôi file theo tên client gửi đã được đo ở phiên
+bản lưu ảnh trên đĩa: `hack.html` khai `image/png` được lưu thành `<uuid>.html` và phục vụ với `Content-Type: text/html`
+kèm nguyên thẻ `<script>` (stored XSS). Ở đây có ba lớp: BE chỉ ký `Content-Type` PNG/JPEG nên object luôn được phục vụ
+với kiểu ảnh; CloudFront gắn `X-Content-Type-Options: nosniff` (response headers policy có sẵn
+`Managed-SecurityHeadersPolicy`) để trình duyệt không tự đoán lại kiểu; và ảnh nằm ở domain `cloudfront.net`, khác origin
+với app, nên kể cả có chạy được script cũng không đọc được token trong `localStorage` của `localhost:3000`. Bước 3 là lớp
+cuối: file giả không bao giờ được gắn vào trang nào, và bị xoá.
+
+Giới hạn: magic number chỉ kiểm phần đầu. File có đầu PNG mà phần sau là rác vẫn lọt qua — vô hại, vì được phục vụ là
+`image/png` kèm `nosniff`.
+
+#### Đọc ảnh
+
+`<img src="https://<id>.cloudfront.net/<key>">` — không cần token, không cần CORS. Bucket bật đủ bốn ô *Block Public
+Access*, và bucket policy chỉ cho đúng distribution CloudFront của dự án đọc (Origin Access Control): URL S3 trực tiếp
+→ `403`, không ai liệt kê được bucket. CloudFront chỉ nhận `GET`/`HEAD` và cache ảnh ở edge. Key không bao giờ bị ghi đè
+(đổi avatar là key mới), nên không bao giờ phải xoá cache.
+
+#### File không ai dùng
+
+Xin URL, tải lên, rồi không bao giờ gắn (đóng tab giữa chừng, hoặc bị `422` ở bước 3 mà object không bị xoá) thì file
+nằm lại. Mọi file tải lên mang tag `status=pending` — tag nằm trong chữ ký nên không bỏ được — và *lifecycle rule* của
+bucket xoá object còn tag đó sau 1 ngày. Bước 3 gỡ tag, nên file đã gắn sống mãi. S3 tính "1 ngày" từ lúc tạo rồi làm
+tròn tới nửa đêm UTC kế tiếp, nên thực tế file bị xoá sau 1–2 ngày.
+
+Ảnh đã gắn rồi bị gỡ (đổi avatar, bỏ ảnh khỏi album) thì **giữ lại**: đơn cũ có thể vẫn trỏ tới nó (snapshot §2.6).
+
+#### Các lỗi của bước 1
 
 | Tình huống | Status | `type` / `title` |
 |---|---|---|
-| Thiếu field `image`, sai tên field, hoặc file 0 byte | `422` | `errors.image = "Vui lòng chọn ảnh"` |
-| Nội dung không phải JPEG/PNG (kể cả HTML đổi đuôi `.jpg`, SVG) | `422` | `errors.image = "Chỉ nhận ảnh PNG hoặc JPEG"` |
-| File lớn hơn 1 MiB (1.048.576 byte) | `413` | `/errors/content-too-large`, `Ảnh tải lên tối đa 1MB` |
-| Body không phải multipart (ví dụ JSON) | `415` | `… hãy dùng multipart/form-data` |
+| `contentType` thiếu hoặc không phải PNG/JPEG; `size` thiếu, ≤ 0 hoặc > 1 MiB | `422` | `errors.contentType` / `errors.size` như bảng ở bước 1 |
+| Body không phải JSON | `415` | `/errors/unsupported-media-type` |
 | Không token / USER gọi endpoint admin | `401` / `403` | |
+| BE không có khoá AWS, hoặc không gọi được S3 | `503` | `/errors/storage-unavailable`, `Kho ảnh tạm thời không dùng được, vui lòng thử lại sau` |
 
-Thiếu field `image` ra `422` chứ không phải `400`: controller khai `@RequestParam(required = false)` để service
-tự kiểm và trả lỗi có tên field, giống thiếu một field trong JSON. Các ca bị từ chối không để lại file nào
-trên đĩa.
+Bước 3 gặp S3 không gọi được cũng trả `503` này.
 
-**Kiểm định dạng bằng nội dung, không bằng thứ client khai.** Tên file, đuôi file và `Content-Type` của
-từng phần trong multipart đều do client tự ghi. Service đọc 8 byte đầu và so với *magic number*: JPEG
-`FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A`. Đuôi file trên đĩa do **server** đặt theo kết quả đó, nên một
-PNG gửi với tên `ao-thun.jpg` và `type=image/jpeg` vẫn được lưu thành `.png`, và lúc phục vụ lại thì
-`Content-Type` luôn khớp với nội dung.
+#### Cấu hình và khoá AWS
 
-Đã đo bản làm sai — lấy đuôi theo tên file client gửi, cách nhiều hướng dẫn trên mạng vẫn làm: file
-`hack.html` khai `type=image/png` được nhận `201`, lưu thành `<uuid>.html`, và `GET` URL đó trả `200
-Content-Type: text/html` kèm nguyên thẻ `<script>`. Nghĩa là ai có quyền upload cũng đặt được một trang
-web chạy JavaScript dưới domain của BE (stored XSS). Code thật trả `422` cho đúng file đó.
+| Thuộc tính | Ví dụ | Ý nghĩa |
+|---|---|---|
+| `app.storage.bucket` | `<bucket>` | Bucket chứa ảnh |
+| `app.storage.region` | `ap-southeast-1` | Region của bucket |
+| `app.storage.public-url` | `https://d111111abcdef8.cloudfront.net/` | Tiền tố ghép trước key thành URL ảnh. **Thứ duy nhất quyết định địa chỉ ảnh**: đổi nó là mọi URL API trả ra đổi theo, DB không đổi ô nào |
 
-Giới hạn: magic number chỉ kiểm phần đầu. File có đầu PNG mà phần sau là rác vẫn lọt qua. Nó không gây
-hại, vì được phục vụ với `image/png` kèm header `X-Content-Type-Options: nosniff` (Spring Security tự thêm),
-cấm trình duyệt tự đoán lại kiểu file.
+`public-url` kết thúc bằng đúng một dấu `/`, URL ghép bằng `publicUrl + key`.
 
-**Tên file là UUID**, không dùng tên client gửi. Không ký tự nào của client đi vào đường dẫn, nên không có
-chuyện thoát ra khỏi thư mục: gửi `filename="../../../evil.png"` → lưu thành `<uuid>.png` trong
-`BE/uploads`, bên ngoài không xuất hiện file nào.
+**Khoá AWS không nằm trong cấu hình của app.** BE dùng chuỗi tìm khoá mặc định của AWS SDK: biến môi trường
+`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, rồi `~/.aws/credentials`, rồi IAM role nếu chạy trên máy chủ AWS. SDK chỉ
+tìm khoá lúc thật sự ký hay gọi S3, nên **thiếu khoá app vẫn khởi động**: người clone repo và E2E trên CI xem ảnh bình
+thường (đọc qua CloudFront không cần khoá), chỉ upload nhận `503`. Khoá thuộc một IAM user chỉ có quyền ghi, đọc, xoá
+object và tag trong đúng bucket này.
 
-**Nơi lưu:** thư mục `app.upload.dir` (đang là `uploads`, tính từ thư mục chạy app — chạy `./mvnw` trong
-`BE/` thì là `BE/uploads`, đã có trong `.gitignore`). Đường dẫn tuyệt đối được in ra log lúc khởi động. Chạy bằng
-`docker compose` thì là `/app/uploads` trong container, gắn vào volume `uploads` nên tạo lại container vẫn còn ảnh.
-Ở profile `demo`, `/images/**` không thấy file trong thư mục đó thì tìm tiếp ở ảnh của dữ liệu mẫu nằm sẵn trong
-jar (`src/main/resources/seed/images`, cấu hình ở `WebConfig`), nên DB vừa dựng có ảnh ngay.
-Một server thì đủ dùng; chạy nhiều server thì phải chuyển sang object storage (`SYSTEM_DESIGN.md` §1.3).
-Chỉ `ImageStorageService` (ghi) và `WebConfig` (phục vụ) biết file nằm ở đâu, nên lúc đó chỉ phải sửa hai class.
-
-**Giới hạn dung lượng** đặt bằng `spring.servlet.multipart.max-file-size=1MB` (cả request tối đa `2MB`, vì
-còn boundary và header). Spring kiểm lúc đọc body, **trước** khi vào controller, rồi ném
-`MaxUploadSizeExceededException` → `413`. Đo được: đúng 1.048.576 byte → `201`, thêm 1 byte → `413`.
-File 5 MiB và 30 MiB vẫn nhận đủ response `413`, Tomcat không cắt kết nối giữa chừng.
-
-**Phục vụ ảnh: `GET /images/{tên file}`** — 🌐 công khai, vì thẻ `<img>` không gửi được header
-`Authorization`. `WebConfig.addResourceHandlers` nối `/images/**` với thư mục upload. Đo được:
-
-| Gọi | Kết quả |
-|---|---|
-| URL vừa nhận, không token | `200`, `Content-Type` đúng `image/png` / `image/jpeg`, byte giống hệt bản gửi, có `nosniff` |
-| Gọi lại kèm `If-Modified-Since` | `304` — trình duyệt dùng bản đã cache |
-| File không tồn tại | `404` ProblemDetail |
-| `/images/../application.properties`, `/images/..%2f..%2fpom.xml`, `/images/%2e%2e/…` | `401` / `400`, không lộ file nào |
-
-**Dấu `/` cuối của `app.upload.public-url` chỉ được có đúng một lần.** Ghép thêm một dấu nữa trong code thì
-URL thành `/images//<uuid>.png`. `StrictHttpFirewall` của Spring Security từ chối mọi URL chứa `//`, kể cả
-khi có token hợp lệ, nên client nhận `401` khó hiểu — trong khi URL hỏng đã kịp lưu vào DB. Vì vậy URL
-được ghép bằng `publicUrl + filename`, không chèn thêm `/`.
-
-**Giới hạn của v1:** file đã upload mà không ai dùng tới (upload xong không gọi `PUT`, hoặc đổi avatar lần
-nữa) vẫn nằm lại trên đĩa, chưa có việc dọn. Cũng chưa giới hạn số lần upload của một user.
+**Giới hạn:** chưa giới hạn số lần xin URL của một user. Ảnh đã gắn rồi bị gỡ nằm lại trong bucket (xem trên).
 
 ---
 
@@ -1907,7 +2001,7 @@ nữa) vẫn nằm lại trên đĩa, chưa có việc dọn. Cũng chưa giới
 | Máy trạng thái đơn | ✅ `PUT /api/admin/orders/{id}/status`: đủ 25 cặp chuyển, huỷ thì hoàn kho, COD giao xong thành `PAID`, khoá chung dòng với khách huỷ (§9.1) | — |
 | API quản trị | ✅ Đơn hàng, user, danh mục, sản phẩm, upload ảnh | — |
 | Dọn giỏ khi gỡ sản phẩm | ✅ `ProductDeletedEvent` → `CartService.onProductDeleted`, một câu `DELETE`, cùng transaction (§5.3) | — |
-| Upload ảnh | ✅ `MultipartFile`, kiểm magic number, tên UUID, tối đa 1MB → `413`, phục vụ ở `/images/**` (§9.4) | File không dùng tới vẫn nằm trên đĩa; chuyển object storage khi chạy nhiều server |
+| Upload ảnh | 🟡 Contract xong: ảnh trên S3, đọc qua CloudFront, upload bằng presigned URL ba bước (§9.4), DB lưu key (§1.8, `DATABASE_DESIGN.md` §3.10). BE và FE chưa cài (các dòng 🟡 ⁹ ở §1.10): code hiện tại vẫn nhận `multipart/form-data` ở hai endpoint cũ và lưu ảnh trên đĩa | Migration V3 (URL → key), AWS SDK + hai endpoint xin URL + kiểm lúc gắn, FE đổi avatar qua presigned PUT, test trên S3 giả lập của Testcontainers |
 | Phân trang / lọc | ✅ `GET /api/products` (`Pageable` + `Specification`), `GET /api/orders` và `GET /api/admin/orders` (`Pageable` + lọc `status`), `GET /api/admin/users` | — |
 | Tranh chấp ràng buộc `UNIQUE` | ✅ Hai request cùng lúc cùng đụng một `UNIQUE` (`users.email`, `categories.name`, `cart_items(user_id, variant_id)`, `orders.order_code`): request đến sau nhận `409`, thử lại là đúng; các vi phạm ràng buộc khác vẫn `500` (§1.6) | — |
 | Kiểm thử tự động | ✅ BE: test tích hợp gọi HTTP thật trên MySQL do Testcontainers dựng (`*IT`, `./mvnw verify`) — migration và seed (kể cả chuyển dữ liệu của V2), xác thực, refresh token kể cả đổi song song, phân quyền hai tầng, máy trạng thái đơn, tồn kho và huỷ đơn song song, mua chéo hai sản phẩm nhiều phân loại, admin sửa phân loại; test đơn vị cho 25 cặp chuyển trạng thái. FE: Vitest cho hàm tiện ích, luật validate, cache khi đăng xuất. E2E: Playwright một luồng mua hàng có chọn phân loại trên hệ thống dựng bằng Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E mới có luồng mua hàng chính |
