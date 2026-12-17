@@ -2,6 +2,7 @@ package com.duynh.shopee.user;
 
 import java.time.LocalDate;
 
+import com.duynh.shopee.storage.StoredImageUrl;
 import com.duynh.shopee.validation.MaxBytes;
 import com.duynh.shopee.validation.ValidationPatterns;
 
@@ -33,7 +34,7 @@ public record UpdateProfileRequest(
         @Past(message = "Ngày sinh phải là ngày trong quá khứ")
         LocalDate dateOfBirth,
 
-        @Size(max = 255, message = "Đường dẫn ảnh không được quá 255 kí tự")
+        @StoredImageUrl
         String avatar,
 
         /** Mật khẩu hiện tại — chỉ cần khi muốn đổi mật khẩu. */

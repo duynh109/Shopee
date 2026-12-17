@@ -1,8 +1,11 @@
 package com.duynh.shopee.user;
 
+import java.util.List;
+
 import com.duynh.shopee.common.PagedResponse;
 import com.duynh.shopee.exception.FieldValidationException;
 import com.duynh.shopee.exception.NotFoundException;
+import com.duynh.shopee.storage.ImageStorageService;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -18,12 +21,14 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
+    private final ImageStorageService imageStorage;
 
     public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher, ImageStorageService imageStorage) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.eventPublisher = eventPublisher;
+        this.imageStorage = imageStorage;
     }
 
     @Transactional(readOnly = true)
@@ -53,7 +58,9 @@ public class UserService {
         if (request.dateOfBirth() != null) {
             user.setDateOfBirth(request.dateOfBirth());
         }
-        if (request.avatar() != null) {
+        boolean pendingAvatar = false;
+        if (request.avatar() != null && !request.avatar().equals(user.getAvatar())) {
+            pendingAvatar = imageStorage.verify(request.avatar(), "avatar");
             user.setAvatar(request.avatar());
         }
 
@@ -65,7 +72,11 @@ public class UserService {
         // DTO dựng ra sẽ mang updatedAt cũ dù DB đã ghi đúng. flush() ép ghi ngay để
         // entity
         // trong bộ nhớ và bản ghi dưới DB khớp nhau tại thời điểm dựng response.
-        return UserResponse.from(userRepository.saveAndFlush(user));
+        UserResponse response = UserResponse.from(userRepository.saveAndFlush(user));
+        if (pendingAvatar) {
+            imageStorage.markAttached(List.of(request.avatar()));
+        }
+        return response;
     }
 
     private void changePassword(User user, String currentPassword, String newPassword) {

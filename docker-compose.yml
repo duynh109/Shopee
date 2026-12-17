@@ -34,9 +34,6 @@ services:
       SPRING_DATASOURCE_USERNAME: shopee
       DB_PASSWORD: ${DB_PASSWORD:?Thiếu DB_PASSWORD — chép BE/.env.example thành BE/.env, chạy với --env-file BE/.env}
       JWT_SECRET: ${JWT_SECRET:?Thiếu JWT_SECRET — chép BE/.env.example thành BE/.env, chạy với --env-file BE/.env}
-    volumes:
-      # Ảnh upload nằm ngoài container, nên tạo lại container (kể cả khi build image mới) vẫn còn ảnh.
-      - uploads:/app/uploads
     ports:
       - "8081:8081"
     depends_on:
@@ -52,4 +49,3 @@ services:
 
 volumes:
   db-data:
-  uploads:

@@ -7,6 +7,8 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import com.duynh.shopee.storage.ImageUrlConverter;
+
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -58,6 +60,7 @@ public class User {
     private LocalDate dateOfBirth;
 
     @Setter
+    @Convert(converter = ImageUrlConverter.class)
     private String avatar;
 
     /** Do AuditingEntityListener điền, không setter để không ai sửa được dấu vết kiểm toán. */

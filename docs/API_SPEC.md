@@ -341,8 +341,8 @@ Ba mức quyền dùng trong toàn bộ tài liệu này:
 | `POST` | `/api/auth/logout` | 🌐 Công khai ¹ | ✅ | `Header` ³ | mọi màn `MainLayout` |
 | `POST` | `/api/auth/refresh-token` | 🌐 Công khai ¹ | ✅ | interceptor `utils/http.ts` ⁴ | — |
 | `GET` | `/api/users/me` | 🔒 Đã đăng nhập ² | ✅ | `Profile` | `/user/profile` |
-| `PUT` | `/api/users/me` | 🔒 Đã đăng nhập ² | 🟡 ⁹ | `Profile`, `ChangePassword` | `/user/profile`, `/user/password` |
-| `POST` | `/api/users/me/avatar/upload-url` | 🔒 Đã đăng nhập ² | 🟡 ⁹ | `Profile` | `/user/profile` |
+| `PUT` | `/api/users/me` | 🔒 Đã đăng nhập ² | ✅ | `Profile`, `ChangePassword` | `/user/profile`, `/user/password` |
+| `POST` | `/api/users/me/avatar/upload-url` | 🔒 Đã đăng nhập ² | ✅ | `Profile` ⁹ | `/user/profile` |
 | `GET` | `/api/products` | 🌐 Công khai | ✅ ⁸ | `ProductList`, `ProductDetail` ⁵ | `/`, `/:nameId` |
 | `GET` | `/api/products/{id}` | 🌐 Công khai | ✅ ⁸ | `ProductDetail` | `/:nameId` |
 | `GET` | `/api/categories` | 🌐 Công khai | ✅ | `ProductList` (thanh lọc) | `/` |
@@ -358,10 +358,10 @@ Ba mức quyền dùng trong toàn bộ tài liệu này:
 | `POST` | `/api/admin/categories` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `PUT` | `/api/admin/categories/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `DELETE` | `/api/admin/categories/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
-| `POST` | `/api/admin/products` | 👑 ADMIN | 🟡 ⁹ | chưa có màn admin ⁶ | — |
-| `PUT` | `/api/admin/products/{id}` | 👑 ADMIN | 🟡 ⁹ | chưa có màn admin ⁶ | — |
+| `POST` | `/api/admin/products` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
+| `PUT` | `/api/admin/products/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `DELETE` | `/api/admin/products/{id}` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
-| `POST` | `/api/admin/images/upload-url` | 👑 ADMIN | 🟡 ⁹ | chưa có màn admin ⁶ | — |
+| `POST` | `/api/admin/images/upload-url` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `GET` | `/api/admin/orders` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `PUT` | `/api/admin/orders/{id}/status` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
 | `GET` | `/api/admin/users` | 👑 ADMIN | ✅ | chưa có màn admin ⁶ | — |
@@ -387,9 +387,8 @@ một app riêng, không nhét vào FE người mua.
 ảnh của một món đọc từ phân loại, thêm vào giỏ gửi `variantId`. Số đo (số câu SQL, thời gian) trong phần mô tả các
 endpoint này là của dạng trước khi có phân loại, trừ chỗ ghi rõ đã đo lại.
 
-⁹ 🟡 = **contract đã đổi sang ảnh trên S3 (§9.4), BE và FE chưa cài.** Hai endpoint upload multipart cũ
-(`POST /api/admin/upload-image`, `POST /api/users/me/avatar`) được thay bằng hai endpoint xin URL upload; ba endpoint
-ghi ảnh vào sản phẩm hoặc avatar thêm bước kiểm object trên S3 và lỗi `422` tương ứng.
+⁹ BE đã cấp URL upload S3 (§9.4). Màn `Profile` vẫn gọi endpoint multipart cũ khi đổi avatar. Xem avatar và lưu các
+trường hồ sơ khác vẫn dùng các API hiện tại.
 
 ² **Hai tầng kiểm tra, đừng lẫn lộn.** Cột này chỉ nói về tầng thứ nhất.
 
@@ -1714,10 +1713,10 @@ Rule của body tạo/sửa sản phẩm (`ProductRequest`), sai thì `422` kèm
 | `variants[].image` | Tuỳ chọn, URL ảnh đúng dạng §1.8; `null` = dùng ảnh bìa sản phẩm |
 | `image` | Tuỳ chọn, URL ảnh đúng dạng §1.8 |
 | `images[]` | Tuỳ chọn; từng phần tử là URL ảnh đúng dạng §1.8 (§5.4) |
+| `categoryId` | Bắt buộc; danh mục không tồn tại → `404` (§6.3) |
 
 Ba field ảnh còn qua thêm bước kiểm object trên S3 nếu ảnh mới với sản phẩm (§5.4, §9.4 bước 3); lỗi ở đúng key của
 field, ví dụ `errors["variants[0].image"]`.
-| `categoryId` | Bắt buộc; danh mục không tồn tại → `404` (§6.3) |
 
 ### 9.1. `PUT /api/admin/orders/{id}/status` — đổi trạng thái đơn
 
@@ -1827,9 +1826,9 @@ index `created_at` nên MySQL sắp xếp cả bảng (`EXPLAIN`: `ALL`, `Using 
 
 ### 9.4. Upload ảnh: `POST /api/admin/images/upload-url` và `POST /api/users/me/avatar/upload-url`
 
-Ảnh nằm trên **AWS S3**, trình duyệt đọc qua **CloudFront**. BE không nhận byte ảnh nào: nó chỉ **ký** cho trình duyệt
-một URL được phép ghi đúng một file vào bucket trong 5 phút, rồi kiểm file đó lúc FE gắn nó vào sản phẩm hay avatar.
-Nhờ vậy mọi BE (chạy bao nhiêu server cũng được) thấy cùng một kho ảnh, và file ảnh không đi qua BE.
+Ảnh nằm trên **AWS S3**, trình duyệt đọc qua **CloudFront**. BE **ký** cho trình duyệt một URL được phép ghi đúng một
+key vào bucket trong 5 phút. Trình duyệt tải file thẳng lên S3. Lúc FE gắn ảnh vào sản phẩm hay avatar, BE đọc metadata
+và tối đa 8 byte đầu từ S3 để kiểm tra. Mọi instance BE dùng chung kho ảnh này.
 
 | Thuật ngữ | Nghĩa ở đây |
 |---|---|
@@ -1887,8 +1886,7 @@ bước 3.
 **`200` chứ không phải `201`:** lúc ký chưa có gì được tạo, cả ở DB lẫn trên S3 — object chỉ xuất hiện ở bước 2, và
 chỉ nếu FE thật sự tải lên. Theo §1.6 đây là POST mang tính hành động.
 
-**Key do BE sinh**, đuôi theo `contentType`. Client không chọn được tên, nên không ghi đè được file có sẵn và không ký
-tự nào của client đi vào key.
+**Key do BE sinh**, đuôi theo `contentType`. Mỗi lần xin URL cấp một key mới. Client chỉ có thể ghi vào key trong chữ ký.
 
 #### Bước 2 — trình duyệt `PUT` file lên S3
 
@@ -1917,7 +1915,7 @@ theo thứ tự, dừng ở lỗi đầu tiên:
 | 2 | `HEAD` object: có tồn tại | `Ảnh chưa được tải lên hoặc đã hết hạn` |
 | 3 | Kích thước (từ `HEAD`) ≤ 1 MiB | `Ảnh tải lên tối đa 1MB` |
 | 4 | `GET` 8 byte đầu (`Range: bytes=0-7`) khớp *magic number* — JPEG `FF D8 FF`, PNG `89 50 4E 47 0D 0A 1A 0A` — **và** khớp `Content-Type` của object | `Chỉ nhận ảnh PNG hoặc JPEG` |
-| 5 | Qua hết: gỡ tag `status=pending` | — |
+| 5 | Qua hết: flush dữ liệu vào DB rồi gỡ tag `status=pending` trước khi commit transaction | — |
 
 Hỏng ở dòng 3 hoặc 4 thì BE **xoá object**, nhưng chỉ khi nó còn tag `status=pending` — tức chưa gắn vào đâu. Một request
 cố ý gửi URL của ảnh đang dùng ở chỗ khác không xoá được ảnh đó. Có lỗi thì không ghi gì vào DB.
@@ -1937,8 +1935,8 @@ Giới hạn: magic number chỉ kiểm phần đầu. File có đầu PNG mà p
 
 `<img src="https://<id>.cloudfront.net/<key>">` — không cần token, không cần CORS. Bucket bật đủ bốn ô *Block Public
 Access*, và bucket policy chỉ cho đúng distribution CloudFront của dự án đọc (Origin Access Control): URL S3 trực tiếp
-→ `403`, không ai liệt kê được bucket. CloudFront chỉ nhận `GET`/`HEAD` và cache ảnh ở edge. Key không bao giờ bị ghi đè
-(đổi avatar là key mới), nên không bao giờ phải xoá cache.
+→ `403`, không ai liệt kê được bucket. CloudFront chỉ nhận `GET`/`HEAD` và cache ảnh ở edge. Khi đổi ảnh, ứng dụng xin
+key mới. URL upload vẫn có thể dùng lại cho cùng key đến lúc hết hạn.
 
 #### File không ai dùng
 
@@ -2001,7 +1999,7 @@ object và tag trong đúng bucket này.
 | Máy trạng thái đơn | ✅ `PUT /api/admin/orders/{id}/status`: đủ 25 cặp chuyển, huỷ thì hoàn kho, COD giao xong thành `PAID`, khoá chung dòng với khách huỷ (§9.1) | — |
 | API quản trị | ✅ Đơn hàng, user, danh mục, sản phẩm, upload ảnh | — |
 | Dọn giỏ khi gỡ sản phẩm | ✅ `ProductDeletedEvent` → `CartService.onProductDeleted`, một câu `DELETE`, cùng transaction (§5.3) | — |
-| Upload ảnh | 🟡 Contract xong: ảnh trên S3, đọc qua CloudFront, upload bằng presigned URL ba bước (§9.4), DB lưu key (§1.8, `DATABASE_DESIGN.md` §3.10). BE và FE chưa cài (các dòng 🟡 ⁹ ở §1.10): code hiện tại vẫn nhận `multipart/form-data` ở hai endpoint cũ và lưu ảnh trên đĩa | Migration V3 (URL → key), AWS SDK + hai endpoint xin URL + kiểm lúc gắn, FE đổi avatar qua presigned PUT, test trên S3 giả lập của Testcontainers |
+| Upload ảnh | ✅ BE: migration V3 lưu key, ghép URL CloudFront khi đọc. Hai endpoint JSON cấp presigned URL. Khi gắn ảnh mới vào sản phẩm hoặc avatar, BE kiểm object trên S3 và gỡ tag chờ sau khi flush dữ liệu (§9.4) | FE đổi avatar qua presigned PUT và test tích hợp luồng S3 |
 | Phân trang / lọc | ✅ `GET /api/products` (`Pageable` + `Specification`), `GET /api/orders` và `GET /api/admin/orders` (`Pageable` + lọc `status`), `GET /api/admin/users` | — |
 | Tranh chấp ràng buộc `UNIQUE` | ✅ Hai request cùng lúc cùng đụng một `UNIQUE` (`users.email`, `categories.name`, `cart_items(user_id, variant_id)`, `orders.order_code`): request đến sau nhận `409`, thử lại là đúng; các vi phạm ràng buộc khác vẫn `500` (§1.6) | — |
 | Kiểm thử tự động | ✅ BE: test tích hợp gọi HTTP thật trên MySQL do Testcontainers dựng (`*IT`, `./mvnw verify`) — migration và seed (kể cả chuyển dữ liệu của V2), xác thực, refresh token kể cả đổi song song, phân quyền hai tầng, máy trạng thái đơn, tồn kho và huỷ đơn song song, mua chéo hai sản phẩm nhiều phân loại, admin sửa phân loại; test đơn vị cho 25 cặp chuyển trạng thái. FE: Vitest cho hàm tiện ích, luật validate, cache khi đăng xuất. E2E: Playwright một luồng mua hàng có chọn phân loại trên hệ thống dựng bằng Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E mới có luồng mua hàng chính |
@@ -2022,7 +2020,7 @@ object và tag trong đúng bucket này.
 | **8** ✅ | Admin + upload ảnh: đổi trạng thái đơn, danh sách đơn/user cho admin, upload ảnh, dọn giỏ khi gỡ sản phẩm | `@PreAuthorize`, `MultipartFile`, máy trạng thái, Spring event |
 | **9** ✅ | Refresh token + đưa `role` vào payload token, hạ TTL, tự dọn token quá hạn — xem §3.4 | Token lifecycle, `SecureRandom`, rollback rule (`noRollbackFor`), `@Scheduled` |
 
-Cả 29 endpoint ở §1.10 đã có; FE người mua gọi đủ phần của nó (§12).
+Cả 29 endpoint ở §1.10 đã có. Bảng ở §1.10 và mục §12 ghi tình trạng tích hợp của FE người mua.
 
 ---
 
@@ -2107,8 +2105,7 @@ Form bắt lỗi `422` bằng `isAxiosUnprocessableEntityError<ProblemDetail>(er
 Mỗi module một file ở `FE/src/apis/`: `auth.api.ts`, `user.api.ts`, `product.api.ts`, `category.api.ts`,
 `cart.api.ts`, `order.api.ts`; kiểu dữ liệu tương ứng ở `FE/src/types/*.type.ts`.
 
-Upload file (`user.api.ts` → `uploadAvatar`) phải khai `Content-Type: multipart/form-data` ngay ở request: instance
-đặt sẵn `application/json`, gặp header đó axios biến `FormData` thành chuỗi JSON và BE trả `415`.
+`user.api.ts` → `uploadAvatar` hiện vẫn gửi multipart và cần chuyển sang luồng xin URL + `PUT` thẳng lên S3 (§9.4).
 
 ### 12.5. Route
 

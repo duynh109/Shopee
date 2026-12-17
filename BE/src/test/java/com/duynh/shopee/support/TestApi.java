@@ -71,11 +71,6 @@ public class TestApi {
         return send(http.delete().uri(path), who);
     }
 
-    /** Chỉ lấy status, bỏ body — dùng cho thứ không phải JSON (ảnh ở /images/**). */
-    public int statusOf(String path) {
-        return http.get().uri(path).exchange((request, response) -> response.getStatusCode().value());
-    }
-
     private Response send(RestClient.RequestHeadersSpec<?> spec, Session who) {
         if (who != null) {
             spec.header("Authorization", "Bearer " + who.accessToken());

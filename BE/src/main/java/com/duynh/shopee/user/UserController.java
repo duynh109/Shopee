@@ -1,6 +1,5 @@
 package com.duynh.shopee.user;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -9,12 +8,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.multipart.MultipartFile;
 
 import com.duynh.shopee.storage.ImageStorageService;
+import com.duynh.shopee.storage.UploadImageRequest;
 import com.duynh.shopee.storage.UploadImageResponse;
 
 import jakarta.validation.Valid;
@@ -49,16 +46,9 @@ public class UserController {
         return userService.updateMe(principal.getUsername(), request);
     }
 
-    /**
-     * User tải avatar lên. Chỉ lưu file và trả URL — KHÔNG sửa users.avatar;
-     * FE lấy URL này gọi tiếp PUT /api/users/me (API_SPEC §4.3).
-     * Quyền: đã đăng nhập — rule "/api/users/**" có sẵn trong SecurityConfig phủ
-     * luôn đường dẫn này.
-     */
-    @PostMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @ResponseStatus(HttpStatus.CREATED)
-    public UploadImageResponse uploadAvatar(@RequestParam(value = "image", required = false) MultipartFile image) {
-        String imageUrl = imageStorageService.store(image);
-        return new UploadImageResponse(imageUrl);
+    /** Cấp URL để trình duyệt tải avatar lên S3 trước khi gọi PUT /api/users/me. */
+    @PostMapping(value = "/me/avatar/upload-url", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public UploadImageResponse presignAvatarUpload(@Valid @RequestBody UploadImageRequest request) {
+        return imageStorageService.presignUpload(request);
     }
 }

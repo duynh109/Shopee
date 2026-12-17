@@ -19,7 +19,8 @@ e2e/                 Playwright, chạy trên hệ thống dựng bằng compose
 
 ## Trạng thái
 
-BE đủ 29/29 endpoint (cột `BE` ở `docs/API_SPEC.md` §1.10), FE người mua xong, chưa có màn admin. Có test tích hợp
+BE đủ 29/29 endpoint (cột `BE` ở `docs/API_SPEC.md` §1.10). FE người mua cần nối lại luồng upload avatar qua S3 và
+chưa có màn admin. Có test tích hợp
 BE, test FE, một luồng E2E, chạy trên GitHub Actions. §10 đối chiếu
 từng hạng mục với code; cột "Giới hạn / việc tiếp theo" là phần còn thiếu. Đừng suy ra trạng thái từ code: thêm hay
 đổi gì thì cập nhật §1.10 và §10 cùng lúc. Docs mô tả repo hiện tại — không ghi lịch sử làm ("ở bước N", ngày làm).
@@ -72,8 +73,8 @@ thì cập nhật cột "Màn FE" ở §1.10 cùng lúc.
 - **FE: `priceBeforeDiscount` có thể `null`** (sản phẩm, phân loại và dòng đơn hàng; `null` = không giảm giá). Dùng
   `hasDiscount()` ở `FE/src/utils/utils.ts` trước khi hiện giá gạch hay `-x%`: `formatCurrency(null)` ra `₫0` còn
   `rateSale` ra `-Infinity`.
-- **FE: upload file phải khai `Content-Type: multipart/form-data` ngay ở request.** Instance axios đặt sẵn
-  `application/json`, gặp header đó axios biến `FormData` thành chuỗi JSON và BE trả `415`.
+- **FE: upload ảnh qua URL ký sẵn** (`docs/API_SPEC.md` §9.4). Xin URL từ BE bằng JSON rồi dùng `fetch` để `PUT`
+  file lên S3 với các header BE trả về. Instance axios của app tự gắn JWT, nên chỉ dùng nó cho request đến BE.
 - **FE: cùng một route mà khác tham số thì React không dựng lại component**, nên state cũ (số lượng đã chọn, vị
   trí slider ảnh) bị mang sang sản phẩm mới. Bọc bằng component có `key={tham số}`, xem `ProductDetail`.
 

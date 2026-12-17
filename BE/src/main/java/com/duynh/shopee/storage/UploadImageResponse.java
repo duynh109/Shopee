@@ -1,5 +1,6 @@
 package com.duynh.shopee.storage;
 
-public record UploadImageResponse(String url) {
+import java.util.Map;
 
+public record UploadImageResponse(String uploadUrl, Map<String, String> headers, String url) {
 }
