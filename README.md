@@ -189,6 +189,9 @@ cd FE && npm run lint        # ESLint, có cảnh báo cũng tính là hỏng
   Testcontainers dựng trong Docker rồi bỏ đi sau khi chạy xong. Flyway dựng schema từ đầu, nên test cũng kiểm luôn
   migration, và database `shopee_db` ở máy không bị đụng tới. Phần đặt hàng, đổi refresh token, huỷ đơn có test
   gửi request song song để bắt lỗi tranh chấp. Chạy riêng một lớp: `./mvnw verify -Dit.test=StockConcurrencyIT`.
+- **Upload ảnh.** `./mvnw verify -Dit.test=UploadIT` chạy từ xin URL, PUT ảnh đến lúc ghi key và gỡ tag trên AWS Emulator.
+  Testcontainers dựng emulator với cổng HTTPS cục bộ và thông tin xác thực do container sinh. Khi dựng image, Docker
+  tải image nền và gói emulator đã ghim phiên bản cho kiến trúc `amd64` hoặc `arm64`.
 - **Frontend.** Test hàm tiện ích, luật validate form (phải khớp luật của backend) và việc giữ hay xoá cache khi
   đăng xuất.
 - **End-to-end** (thư mục `e2e/`). Playwright mở Chromium, đăng nhập, mua ngay một sản phẩm và thấy đơn trong
