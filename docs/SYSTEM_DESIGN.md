@@ -110,26 +110,26 @@ thời; hoặc chủ động xoá cache khi dữ liệu đổi; hoặc kết h�
 Có một câu nói vui trong ngành: *hai vấn đề khó nhất của khoa học máy tính là đặt tên biến và vô hiệu
 hoá cache.* Đừng cache những thứ thay đổi liên tục hoặc phải chính xác tuyệt đối (như tồn kho).
 
-### 1.3. Lưu ảnh: đừng để trên đĩa của app server
+### 1.3. Lưu ảnh trên S3 và phục vụ qua CloudFront
 
-Ba cách, từ tệ đến tốt:
-
-| Cách | Vấn đề |
+| Cách | Ảnh hưởng khi vận hành |
 |---|---|
-| Lưu vào DB dạng BLOB | Phình DB, backup chậm, không dùng được CDN. **Đừng làm** |
-| Lưu vào thư mục trên máy chạy app | Chạy được với 1 server. Nhân lên 2 server là hỏng ngay: ảnh upload lên server A thì server B không có |
-| **Object storage** (AWS S3, hoặc MinIO tự host) | DB chỉ lưu URL. Scale thoải mái, gắn CDN được |
+| Lưu vào DB dạng BLOB | Dữ liệu ảnh làm tăng dung lượng DB, thời gian backup và chi phí truy vấn ảnh |
+| Lưu vào thư mục trên máy chạy app | Mỗi instance chỉ xem được file trên ổ đĩa nó truy cập. Chạy nhiều instance cần thêm kho file dùng chung |
+| **Object storage** (AWS S3) | Các instance dùng chung bucket. MySQL giữ key và CDN phục vụ byte ảnh |
 
-Dự án học thì lưu thư mục local cũng được, nhưng biết trước giới hạn để không bất ngờ.
+**Khi đọc ảnh**, `ImageUrlConverter` ghép key trong MySQL với `app.storage.public-url`. Trình duyệt lấy ảnh từ
+CloudFront. Khi cache chưa có ảnh, CloudFront dùng Origin Access Control (OAC) để đọc từ bucket riêng tư. Nhờ vậy
+nhiều instance Spring Boot cùng trả một URL ảnh khi dùng chung DB và cấu hình.
 
-**Trạng thái trong code v1:** đang dùng cách 2 — thư mục `BE/uploads/` (trong `docker-compose.yml` là volume
-`uploads`, nên tạo lại container không mất ảnh), DB lưu URL đầy đủ (`API_SPEC.md` §9.4). Mọi thao tác ghi file
-đi qua `ImageStorageService`; phần phục vụ ảnh nằm ở `WebConfig`, tìm ở thư mục upload trước rồi tới ảnh của dữ
-liệu mẫu đóng sẵn trong jar (`seed/images`, chỉ khi bật profile `demo`). Chuyển sang object storage thì sửa hai
-class đó và đưa cả ảnh mẫu lên bucket. URL đã lưu trong DB (`users.avatar`, `products.image`,
-`product_images.url`, `order_items.product_image`) phải đổi bằng migration, kể cả dòng của dữ liệu mẫu, vì
-placeholder `${image-base-url}` chỉ được thay một lần lúc migration seed chạy. Lưu key (`abc.jpg`) thay cho URL
-đầy đủ thì lần đổi nơi lưu sau chỉ còn là đổi cấu hình.
+**Khi tải ảnh**, backend cấp URL `PUT` ký sẵn cho một key. Trình duyệt gửi file thẳng tới S3. Khi nhận yêu cầu gắn
+ảnh vào sản phẩm hoặc avatar, `ImageStorageService` lấy metadata và tối đa 8 byte đầu để kiểm tra, rồi backend lưu key.
+S3 dùng tag `status=pending` để dọn ảnh chưa gắn. Ảnh đã gắn được giữ sau khi gỡ vì đơn cũ có thể còn tham chiếu đến nó.
+
+Flyway V3 chuyển năm cột ảnh hiện có thành key. Các bản sao ảnh mẫu nằm sẵn trong bucket và dùng đúng tên file trong
+seed. Thay domain ảnh chỉ cần đổi cấu hình `app.storage.public-url`. [Thiết kế cột ảnh](DATABASE_DESIGN.md#310-năm-cột-ảnh-lưu-key-không-lưu-url) ·
+[API upload ảnh](API_SPEC.md#94-upload-ảnh-post-apiadminimagesupload-url-và-post-apiusersmeavatarupload-url) ·
+[Dựng hạ tầng AWS](../README.md#dựng-kho-ảnh-aws-bằng-cli)
 
 ### 1.4. Connection pool
 
@@ -246,9 +246,8 @@ Khi một server không kham nổi nữa.
 nên request của cùng một người có thể rơi vào App #1 hay App #3 đều được. Nếu dùng session lưu trong RAM
 của server thì phải cấu hình "dính" người dùng vào một server, hoặc đẩy session ra Redis.
 
-Hệ quả: **không lưu bất cứ trạng thái nào trong RAM hoặc trên đĩa của app** — kể cả file ảnh upload
-(xem 1.3) hay bộ đếm. Refresh token là trạng thái, nhưng nằm trong bảng `refresh_tokens` của DB dùng chung
-chứ không nằm trong RAM của app, nên app vẫn stateless: đổi token ở App #1 rồi gọi API ở App #3 vẫn đúng.
+Trạng thái cần giữ giữa các request nằm ở kho dùng chung. Refresh token nằm trong bảng `refresh_tokens` của MySQL,
+còn ảnh nằm ở S3. Người dùng có thể đổi token ở App #1 rồi gọi API ở App #3.
 
 Việc chạy theo lịch cũng nhân lên theo số server: job dọn refresh token hết hạn (`@Scheduled`, 3h sáng)
 chạy trên **mọi** instance cùng lúc. Với job này thì vô hại — câu `DELETE … WHERE expires_at < ?` chạy lần
@@ -383,14 +382,14 @@ kèm Kubernetes, và Kubernetes tự nó đã là một thứ cần học riêng
    vòng, lỗi theo RFC 9457.
 2. **Mấy món Level 1 có giá trị học cao nhất — xong ở v1:** chữa N+1 (1.1), index đặt theo số đo `EXPLAIN`
    chứ không theo cảm tính (`DATABASE_DESIGN.md` §3.6), race condition tồn kho và huỷ đơn đã thử bằng
-   request song song, nay là test tự động (`DATABASE_DESIGN.md` §5). Ảnh vẫn lưu trên đĩa (1.3) — đủ cho một server.
+   request song song, nay là test tự động (`DATABASE_DESIGN.md` §5).
 3. **Schema quản lý bằng Flyway migration**, dữ liệu mẫu nạp theo profile (`DATABASE_DESIGN.md` mục 9); cả hệ
    thống chạy bằng `docker compose up`. Test tích hợp chạy trên MySQL thật (Testcontainers), kể cả các ca
    request song song, cùng test FE và một luồng end-to-end, chạy trên GitHub Actions ở mỗi lần push.
    Phân loại hàng là bảng thứ 9 (`product_variants`): migration V2 chuyển dữ liệu đang có sang, tồn kho trừ theo
    phân loại với thứ tự khoá cố định để mua chéo không deadlock (`DATABASE_DESIGN.md` §3.9, §5).
-   **Tiếp theo:** ảnh trên object storage (1.3), rồi Redis cache (1.2) — những thứ gần như chắc chắn gặp khi
-   đi làm.
+   Ảnh dùng S3 và CloudFront (1.3). Backend kiểm tra upload qua AWS Emulator, còn Playwright kiểm tra ảnh sản phẩm
+   tải được trong luồng mua hàng. Redis cache (1.2) vẫn nằm trong lộ trình.
 4. **Level 3 trở lên:** chỉ đụng đến khi muốn học có chủ đích, không phải vì dự án cần.
 
 Giá trị thật của tài liệu này không nằm ở việc làm hết, mà ở chỗ khi phỏng vấn hay khi gặp vấn đề thật,

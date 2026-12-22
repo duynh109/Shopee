@@ -1920,16 +1920,10 @@ theo thứ tự, dừng ở lỗi đầu tiên:
 Hỏng ở dòng 3 hoặc 4 thì BE **xoá object**, nhưng chỉ khi nó còn tag `status=pending` — tức chưa gắn vào đâu. Một request
 cố ý gửi URL của ảnh đang dùng ở chỗ khác không xoá được ảnh đó. Có lỗi thì không ghi gì vào DB.
 
-**Vì sao kiểm nội dung, không tin thứ client khai.** Bản làm sai lấy đuôi file theo tên client gửi đã được đo ở phiên
-bản lưu ảnh trên đĩa: `hack.html` khai `image/png` được lưu thành `<uuid>.html` và phục vụ với `Content-Type: text/html`
-kèm nguyên thẻ `<script>` (stored XSS). Ở đây có ba lớp: BE chỉ ký `Content-Type` PNG/JPEG nên object luôn được phục vụ
-với kiểu ảnh; CloudFront gắn `X-Content-Type-Options: nosniff` (response headers policy có sẵn
-`Managed-SecurityHeadersPolicy`) để trình duyệt không tự đoán lại kiểu; và ảnh nằm ở domain `cloudfront.net`, khác origin
-với app, nên kể cả có chạy được script cũng không đọc được token trong `localStorage` của `localhost:3000`. Bước 3 là lớp
-cuối: file giả không bao giờ được gắn vào trang nào, và bị xoá.
-
-Giới hạn: magic number chỉ kiểm phần đầu. File có đầu PNG mà phần sau là rác vẫn lọt qua — vô hại, vì được phục vụ là
-`image/png` kèm `nosniff`.
+BE ký `Content-Type` JPEG/PNG để cố định kiểu phục vụ của object. Khi gắn ảnh, BE đối chiếu metadata với phần đầu
+của file để phát hiện file khai sai định dạng. Phạm vi kiểm tra hiện tại là kích thước, kiểu nội dung và dấu hiệu định
+dạng ở đầu file. CloudFront thêm `X-Content-Type-Options: nosniff` qua `SecurityHeadersPolicy` và phục vụ ảnh trên
+origin riêng. [Cấu hình CloudFront](../README.md#2-tạo-cloudfront-và-cấp-quyền-đọc-bucket)
 
 #### Đọc ảnh
 
@@ -1960,19 +1954,19 @@ Bước 3 gặp S3 không gọi được cũng trả `503` này.
 
 #### Cấu hình và khoá AWS
 
-| Thuộc tính | Ví dụ | Ý nghĩa |
-|---|---|---|
-| `app.storage.bucket` | `<bucket>` | Bucket chứa ảnh |
-| `app.storage.region` | `ap-southeast-1` | Region của bucket |
-| `app.storage.public-url` | `https://d111111abcdef8.cloudfront.net/` | Tiền tố ghép trước key thành URL ảnh. **Thứ duy nhất quyết định địa chỉ ảnh**: đổi nó là mọi URL API trả ra đổi theo, DB không đổi ô nào |
+| Thuộc tính | Biến môi trường | Ví dụ | Ý nghĩa |
+|---|---|---|---|
+| `app.storage.bucket` | `STORAGE_BUCKET` | `<bucket>` | Bucket chứa ảnh |
+| `app.storage.region` | `STORAGE_REGION` | `ap-southeast-1` | Region của bucket |
+| `app.storage.public-url` | `STORAGE_PUBLIC_URL` | `https://d111111abcdef8.cloudfront.net/` | Tiền tố ghép trước key thành URL ảnh. Đổi giá trị này thì URL API trả ra đổi theo, key trong DB giữ nguyên |
 
 `public-url` kết thúc bằng đúng một dấu `/`, URL ghép bằng `publicUrl + key`.
 
-**Khoá AWS không nằm trong cấu hình của app.** BE dùng chuỗi tìm khoá mặc định của AWS SDK: biến môi trường
-`AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`, rồi `~/.aws/credentials`, rồi IAM role nếu chạy trên máy chủ AWS. SDK chỉ
-tìm khoá lúc thật sự ký hay gọi S3, nên **thiếu khoá app vẫn khởi động**: người clone repo và E2E trên CI xem ảnh bình
-thường (đọc qua CloudFront không cần khoá), chỉ upload nhận `503`. Khoá thuộc một IAM user chỉ có quyền ghi, đọc, xoá
-object và tag trong đúng bucket này.
+BE dùng chuỗi credential mặc định của AWS SDK. Khi chạy local, dùng profile của IAM user được cấp quyền trên bucket
+ảnh. Khi chạy trên AWS, có thể cấp quyền tương ứng cho IAM role của workload. SDK tìm credential khi ký URL hoặc gọi
+S3. Nếu thiếu credential, app vẫn khởi động và đọc ảnh công khai qua CloudFront. Yêu cầu upload trả `503`.
+[Dựng kho ảnh AWS](../README.md#dựng-kho-ảnh-aws-bằng-cli) ·
+[Chuỗi credential AWS SDK Java](https://docs.aws.amazon.com/sdk-for-java/latest/developer-guide/credentials-chain.html)
 
 **Giới hạn:** chưa giới hạn số lần xin URL của một user. Ảnh đã gắn rồi bị gỡ nằm lại trong bucket (xem trên).
 
@@ -1987,12 +1981,12 @@ object và tag trong đúng bucket này.
 | Đường dẫn | ✅ `/api/*` đã đúng prefix | — |
 | `id` dạng string | ✅ Mọi DTO response, kể cả `OrderResponse` và `productId` trong `OrderItemResponse` | — |
 | Validation | ✅ Body của Auth, User, Category, Product, Cart, Order, đổi trạng thái đơn của admin qua `@Valid`; luật chéo giữa hai field (huỷ phải có lý do) ở service. Query param của `GET /api/products`, `GET /api/orders`, `GET /api/admin/orders`, `GET /api/admin/users` nhận qua record + `@ModelAttribute`; `sortBy` kiểm ở `ProductQuery.validate()`; sai kiểu → `400` (§1.6) | — |
-| CORS | ✅ Đã bật cho `localhost:3000` | — |
+| CORS | ✅ Spring Boot cho phép `http://localhost:3000` gọi API. Bucket S3 có rule riêng cho `PUT` từ origin này với `Content-Type` và `x-amz-tagging` | Khi đổi origin frontend, cập nhật cả hai cấu hình |
 | Refresh token | ✅ Phát khi login/register, đổi token có xoay vòng + phát hiện dùng lại (§3.4), logout thu hồi (§3.3), đổi mật khẩu thu hồi mọi token (§4.2), access token mang `role` và sống 15 phút, filter không hỏi DB, job hằng ngày xoá token quá hạn (§3.4) | — |
 | Bảo vệ endpoint | ✅ Phân quyền theo nhóm + `STATELESS` | Thêm rule khi có endpoint mới |
 | JWT secret, mật khẩu DB | ✅ `application.properties` chỉ ghi `${JWT_SECRET}` / `${DB_PASSWORD}`, không có giá trị mặc định — thiếu thì app không khởi động và báo tên biến. Giá trị lấy từ biến môi trường, hoặc file `BE/.env` (không commit, mẫu ở `BE/.env.example`). Secret cũ còn trong lịch sử git không ký được token nữa: thử ký token ADMIN bằng nó → `401 token-invalid` | — |
-| Schema DB | ✅ Flyway: `V1__baseline.sql` dựng 8 bảng với tên ràng buộc tường minh, `V2__product_variants.sql` thêm `product_variants` và chuyển dữ liệu có sẵn sang đó, Hibernate chỉ `validate`; dữ liệu mẫu là migration riêng chỉ chạy ở profile `demo` (`DATABASE_DESIGN.md` mục 9) | Đổi schema = thêm file migration mới |
-| Entity & DTO | ✅ 9 entity khớp schema sau V2 (Hibernate `validate` lúc khởi động); mọi response là DTO (§2), không trả entity | — |
+| Schema DB | ✅ Flyway: V1 dựng 8 bảng, V2 thêm `product_variants` và chuyển dữ liệu cũ, V3 chuyển năm cột ảnh thành key và thêm `CHECK`. Dữ liệu mẫu chạy ở profile `demo` (`DATABASE_DESIGN.md` mục 9) | Đổi schema = thêm file migration mới |
+| Entity & DTO | ✅ Hibernate `validate` kiểm 9 entity theo schema. `ImageUrlConverter` chuyển giữa key trong MySQL và URL trong entity. API trả DTO (§2) | — |
 | Phân loại hàng (`product_variants`) | ✅ BE: migration V2 chuyển sản phẩm, giỏ, đơn có sẵn sang phân loại mặc định (`VariantMigrationIT`); giỏ, đặt hàng, trừ và hoàn kho theo phân loại, khoá theo `(product_id, variant_id)` có test mua chéo song song (`StockConcurrencyIT`); admin tạo sản phẩm kèm `variants[]`, sửa thì thêm, bỏ (dọn giỏ), dựng lại, đổi tên chéo phân loại (`ProductVariantIT`); seed `V2_1` cho 4 sản phẩm mẫu nhiều phân loại, giá sản phẩm khớp phân loại rẻ nhất (`SeedMigrationIT`). FE: trang sản phẩm có ô chọn phân loại (phân loại hết hàng bị làm mờ; giá, tồn kho, ảnh đổi theo phân loại đang chọn; chưa chọn thì hiện khoảng giá và tổng tồn kho), giỏ, đặt hàng, đơn mua hiện tên phân loại và tính tiền theo giá phân loại | Admin chưa có màn sửa phân loại (⁶) |
 | Entity CartItem | ✅ Entity + 5 endpoint, `UNIQUE(user_id, variant_id)`, quyền sở hữu ở tầng service | — |
 | Entity Order / OrderItem | ✅ Entity + 4 endpoint §8, có test chạy song song (`StockConcurrencyIT`, `DATABASE_DESIGN.md` §5) | — |
@@ -2002,7 +1996,7 @@ object và tag trong đúng bucket này.
 | Upload ảnh | ✅ BE: migration V3 lưu key, ghép URL CloudFront khi đọc. Hai endpoint JSON cấp presigned URL. Khi gắn ảnh mới vào sản phẩm hoặc avatar, BE kiểm object trên S3 và gỡ tag chờ sau khi flush dữ liệu (§9.4). `UploadIT` chạy toàn bộ luồng trên AWS Emulator và MySQL do Testcontainers dựng. FE: màn `Profile` upload avatar thẳng lên S3 rồi gửi URL CloudFront khi lưu hồ sơ | Chưa có màn admin upload ảnh sản phẩm |
 | Phân trang / lọc | ✅ `GET /api/products` (`Pageable` + `Specification`), `GET /api/orders` và `GET /api/admin/orders` (`Pageable` + lọc `status`), `GET /api/admin/users` | — |
 | Tranh chấp ràng buộc `UNIQUE` | ✅ Hai request cùng lúc cùng đụng một `UNIQUE` (`users.email`, `categories.name`, `cart_items(user_id, variant_id)`, `orders.order_code`): request đến sau nhận `409`, thử lại là đúng; các vi phạm ràng buộc khác vẫn `500` (§1.6) | — |
-| Kiểm thử tự động | ✅ BE: test tích hợp gọi HTTP thật trên MySQL do Testcontainers dựng (`*IT`, `./mvnw verify`) — migration và seed (kể cả chuyển dữ liệu của V2), xác thực, refresh token kể cả đổi song song, phân quyền hai tầng, máy trạng thái đơn, tồn kho và huỷ đơn song song, mua chéo hai sản phẩm nhiều phân loại, admin sửa phân loại; test đơn vị cho 25 cặp chuyển trạng thái. FE: Vitest cho hàm tiện ích, luật validate, cache khi đăng xuất và API upload avatar. E2E: Playwright một luồng mua hàng có chọn phân loại trên hệ thống dựng bằng Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E mới có luồng mua hàng chính |
+| Kiểm thử tự động | ✅ BE: `./mvnw verify` kiểm Flyway, seed, quyền, refresh token, trạng thái đơn, tồn kho song song, sửa phân loại và upload trên AWS Emulator. FE: Vitest cho hàm tiện ích, validate, cache khi đăng xuất và upload avatar. E2E: Playwright kiểm ảnh sản phẩm tải được, chọn phân loại và đặt hàng trên Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E hiện tập trung vào luồng mua hàng |
 
 ---
 

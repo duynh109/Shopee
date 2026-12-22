@@ -54,9 +54,13 @@ thì cập nhật cột "Màn FE" ở §1.10 cùng lúc.
   `FOR UPDATE` trong chuỗi JPQL (JPQL không có cú pháp đó, app sẽ không khởi động).
 - **`spring.jpa.open-in-view=false`**: DTO phải dựng xong bên trong method `@Transactional` của service.
   Quên `@Transactional` ở một hàm đọc có quan hệ lazy thì nhận `LazyInitializationException` → `500`.
-- **Secret không bao giờ ghi vào `application.properties`** — file đó chỉ có `${JWT_SECRET}`, `${DB_PASSWORD}`,
-  không giá trị mặc định. Giá trị thật ở `BE/.env` (gitignore), dùng chung cho `./mvnw` và
-  `docker compose --env-file BE/.env`. Không in nội dung `.env` ra terminal hay chat.
+- **DB/JWT và AWS dùng cấu hình riêng.** `JWT_SECRET` và `DB_PASSWORD` lấy từ biến môi trường hoặc `BE/.env`
+  (gitignore). AWS SDK tự tìm credential qua chuỗi mặc định. Khi chạy local, chọn profile có quyền trên bucket bằng
+  `AWS_PROFILE=shopee-be ./mvnw spring-boot:run`. Giữ credential trong profile hoặc IAM role. Không in nội dung
+  `.env`, credential hay URL upload đã ký ra terminal và chat.
+- **Kho ảnh dùng `STORAGE_BUCKET`, `STORAGE_REGION`, `STORAGE_PUBLIC_URL`.** URL CloudFront có dấu `/` cuối. Compose
+  mặc định chạy phần xem ảnh với URL công khai. Endpoint upload trả `503` khi backend thiếu credential AWS.
+  Test upload dùng AWS Emulator do Testcontainers dựng. Xem [hướng dẫn cấu hình kho ảnh](README.md#dựng-kho-ảnh-aws-bằng-cli).
 - **Schema do Flyway quản lý** (`BE/src/main/resources/db/migration`), Hibernate chỉ `ddl-auto=validate`. Đổi schema
   = thêm file `V<n>__mo_ta.sql` mới (kèm sửa entity), **không bao giờ sửa file đã chạy**: checksum lệch thì app
   không khởi động. `validate` bắt entity lệch bảng/cột/kiểu, nhưng **không** kiểm index hay `CHECK` — thêm giá trị

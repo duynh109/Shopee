@@ -1096,7 +1096,7 @@ vào bảng `flyway_schema_history`. Nhờ vậy mọi DB — máy dev, containe
   (khoá ngoại, `CHECK`, tên ràng buộc).
 - **`V2__product_variants.sql`** thêm phân loại hàng **trên DB đã có dữ liệu** — xem "Migration V2" ngay dưới.
 - **`V3__image_keys.sql`** đổi năm cột ảnh từ URL đầy đủ sang key (mục 3.10) — xem "Migration V3" dưới.
-- **Không sửa file đã chạy.** Checksum lệch thì Flyway từ chối khởi động. Muốn đổi thì thêm `V2__...`.
+- **Giữ nguyên file đã chạy.** Checksum lệch thì Flyway từ chối khởi động. Khi đổi schema, thêm migration với số version tiếp theo.
 - **Hibernate chỉ kiểm, không tạo** (`ddl-auto=validate`): entity lệch bảng hay cột thì app không khởi động.
   Nó không kiểm index hay `CHECK` (bẫy ở mục 3.6).
 - **Dữ liệu mẫu tách khỏi schema**, nằm ở `db/seed` (`V1_1__demo_data.sql`: tài khoản, danh mục, sản phẩm, đơn
@@ -1107,8 +1107,8 @@ vào bảng `flyway_schema_history`. Nhờ vậy mọi DB — máy dev, containe
   `http://localhost:8081/images/` — đúng dạng dữ liệu thật lúc hai file được viết — để dữ liệu mẫu đi qua đúng đường
   chuyển của V3 như DB đang chạy. Seed viết sau V3 ghi thẳng key. 207 file ảnh của dữ liệu mẫu nằm ở
   `BE/src/main/resources/seed/images`, tên file chính là key; chúng được nạp lên bucket một lần bằng `aws s3 sync`
-  (README), nên DB vừa dựng có ảnh ngay. `./mvnw
-  spring-boot:run` tự bật `demo` (thuộc tính `spring-boot.run.profiles` trong `pom.xml`), `docker-compose.yml`
+  (xem [hướng dẫn AWS](../README.md#dựng-kho-ảnh-aws-bằng-cli)), nên DB vừa dựng có ảnh ngay. `./mvnw spring-boot:run`
+  tự bật `demo` (thuộc tính `spring-boot.run.profiles` trong `pom.xml`), `docker-compose.yml`
   cũng đặt `SPRING_PROFILES_ACTIVE=demo`.
 
 ### Migration V2: chuyển dữ liệu đang có sang phân loại
@@ -1153,7 +1153,7 @@ còn nhận URL bất kỳ — mà bị cắt thì thành một key không có t
 migration dừng, và người chạy phải tận mắt xem ô đó rồi quyết. Tiền tố là hằng số vì mọi môi trường từng chạy
 (`./mvnw`, `docker compose`, CI) đều phục vụ ảnh ở đúng địa chỉ này.
 
-`ImageKeyMigrationIT` chạy Flyway tới version 2, chèn dữ liệu, rồi chạy V3: mọi ô thành key; có một ô
+`ImageKeyMigrationIT` chạy Flyway tới version 2.1, chèn dữ liệu, rồi chạy V3: mọi ô thành key; có một ô
 `https://ngoai.vn/a.jpg` thì migration lỗi.
 
 Như V2, **DDL không rollback được**: hỏng ở cột thứ ba thì hai cột đầu đã đổi xong và đã có `CHECK`. Nên DB dev được
