@@ -1,5 +1,7 @@
 package com.duynh.shopee.product;
 
+import com.duynh.shopee.storage.StoredImageUrl;
+
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -23,7 +25,7 @@ public record VariantRequest(
 
         @NotNull(message = "Số lượng là bắt buộc") @PositiveOrZero(message = "Số lượng không được âm") Integer quantity,
 
-        @Size(max = 255, message = "Đường dẫn ảnh không được quá 255 kí tự") String image) {
+        @StoredImageUrl String image) {
 
     public String trimmedName() {
         return name == null ? "" : name.strip();

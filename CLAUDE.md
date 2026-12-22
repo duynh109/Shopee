@@ -19,8 +19,8 @@ e2e/                 Playwright, chạy trên hệ thống dựng bằng compose
 
 ## Trạng thái
 
-BE đủ 29/29 endpoint (cột `BE` ở `docs/API_SPEC.md` §1.10), FE người mua xong, chưa có màn admin. Có test tích hợp
-BE, test FE, một luồng E2E, chạy trên GitHub Actions. §10 đối chiếu
+BE đủ 29/29 endpoint (cột `BE` ở `docs/API_SPEC.md` §1.10). Màn hồ sơ người mua upload avatar qua S3. Chưa có màn admin.
+Có test tích hợp BE, test FE và một luồng E2E chạy trên GitHub Actions. §10 đối chiếu
 từng hạng mục với code; cột "Giới hạn / việc tiếp theo" là phần còn thiếu. Đừng suy ra trạng thái từ code: thêm hay
 đổi gì thì cập nhật §1.10 và §10 cùng lúc. Docs mô tả repo hiện tại — không ghi lịch sử làm ("ở bước N", ngày làm).
 
@@ -54,9 +54,13 @@ thì cập nhật cột "Màn FE" ở §1.10 cùng lúc.
   `FOR UPDATE` trong chuỗi JPQL (JPQL không có cú pháp đó, app sẽ không khởi động).
 - **`spring.jpa.open-in-view=false`**: DTO phải dựng xong bên trong method `@Transactional` của service.
   Quên `@Transactional` ở một hàm đọc có quan hệ lazy thì nhận `LazyInitializationException` → `500`.
-- **Secret không bao giờ ghi vào `application.properties`** — file đó chỉ có `${JWT_SECRET}`, `${DB_PASSWORD}`,
-  không giá trị mặc định. Giá trị thật ở `BE/.env` (gitignore), dùng chung cho `./mvnw` và
-  `docker compose --env-file BE/.env`. Không in nội dung `.env` ra terminal hay chat.
+- **DB/JWT và AWS dùng cấu hình riêng.** `JWT_SECRET` và `DB_PASSWORD` lấy từ biến môi trường hoặc `BE/.env`
+  (gitignore). AWS SDK tự tìm credential qua chuỗi mặc định. Khi chạy local, chọn profile có quyền trên bucket bằng
+  `AWS_PROFILE=shopee-be ./mvnw spring-boot:run`. Giữ credential trong profile hoặc IAM role. Không in nội dung
+  `.env`, credential hay URL upload đã ký ra terminal và chat.
+- **Kho ảnh dùng `STORAGE_BUCKET`, `STORAGE_REGION`, `STORAGE_PUBLIC_URL`.** URL CloudFront có dấu `/` cuối. Compose
+  mặc định chạy phần xem ảnh với URL công khai. Endpoint upload trả `503` khi backend thiếu credential AWS.
+  Test upload dùng AWS Emulator do Testcontainers dựng. Xem [hướng dẫn cấu hình kho ảnh](README.md#dựng-kho-ảnh-aws-bằng-cli).
 - **Schema do Flyway quản lý** (`BE/src/main/resources/db/migration`), Hibernate chỉ `ddl-auto=validate`. Đổi schema
   = thêm file `V<n>__mo_ta.sql` mới (kèm sửa entity), **không bao giờ sửa file đã chạy**: checksum lệch thì app
   không khởi động. `validate` bắt entity lệch bảng/cột/kiểu, nhưng **không** kiểm index hay `CHECK` — thêm giá trị
@@ -72,8 +76,8 @@ thì cập nhật cột "Màn FE" ở §1.10 cùng lúc.
 - **FE: `priceBeforeDiscount` có thể `null`** (sản phẩm, phân loại và dòng đơn hàng; `null` = không giảm giá). Dùng
   `hasDiscount()` ở `FE/src/utils/utils.ts` trước khi hiện giá gạch hay `-x%`: `formatCurrency(null)` ra `₫0` còn
   `rateSale` ra `-Infinity`.
-- **FE: upload file phải khai `Content-Type: multipart/form-data` ngay ở request.** Instance axios đặt sẵn
-  `application/json`, gặp header đó axios biến `FormData` thành chuỗi JSON và BE trả `415`.
+- **FE: upload ảnh qua URL ký sẵn** (`docs/API_SPEC.md` §9.4). Xin URL từ BE bằng JSON rồi dùng `fetch` để `PUT`
+  file lên S3 với các header BE trả về. Instance axios của app tự gắn JWT, nên chỉ dùng nó cho request đến BE.
 - **FE: cùng một route mà khác tham số thì React không dựng lại component**, nên state cũ (số lượng đã chọn, vị
   trí slider ảnh) bị mang sang sản phẩm mới. Bọc bằng component có `key={tham số}`, xem `ProductDetail`.
 

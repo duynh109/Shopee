@@ -40,6 +40,10 @@ public class TestApi {
             return body == null || body.get("type") == null ? null : body.get("type").asString();
         }
 
+        public String fieldError(String field) {
+            return body.path("errors").path(field).asString();
+        }
+
         /** Đòi đúng status mong đợi; sai thì báo kèm body để biết vì sao. */
         public Response expect(int expectedStatus) {
             if (status != expectedStatus) {
@@ -51,6 +55,9 @@ public class TestApi {
 
     /** Một người đang đăng nhập: email và cặp token. */
     public record Session(String email, String accessToken, String refreshToken) {
+    }
+
+    public record SignedUpload(String uploadUrl, Map<String, String> headers, String url) {
     }
 
     // ---- HTTP thô ----
@@ -69,11 +76,6 @@ public class TestApi {
 
     public Response delete(String path, Session who) {
         return send(http.delete().uri(path), who);
-    }
-
-    /** Chỉ lấy status, bỏ body — dùng cho thứ không phải JSON (ảnh ở /images/**). */
-    public int statusOf(String path) {
-        return http.get().uri(path).exchange((request, response) -> response.getStatusCode().value());
     }
 
     private Response send(RestClient.RequestHeadersSpec<?> spec, Session who) {
@@ -117,6 +119,47 @@ public class TestApi {
         return new Session(email, r.body().get("accessToken").asString(), r.body().get("refreshToken").asString());
     }
 
+    // ---- Ảnh ----
+
+    public Response requestProductUpload(Session admin, String contentType, long size) {
+        return post("/api/admin/images/upload-url", Map.of("contentType", contentType, "size", size), admin);
+    }
+
+    public Response requestAvatarUpload(Session user, String contentType, long size) {
+        return post("/api/users/me/avatar/upload-url", Map.of("contentType", contentType, "size", size), user);
+    }
+
+    public static SignedUpload signedUpload(Response response) {
+        JsonNode body = response.expect(200).body();
+        Map<String, String> headers = new HashMap<>();
+        body.get("headers").properties().forEach(header -> headers.put(header.getKey(), header.getValue().asString()));
+        return new SignedUpload(body.get("uploadUrl").asString(), Map.copyOf(headers), body.get("url").asString());
+    }
+
+    public Response attachAvatar(Session user, String url) {
+        return put("/api/users/me", Map.of("avatar", url), user);
+    }
+
+    public String avatarKey(Session user) {
+        return jdbc.queryForObject("SELECT avatar FROM users WHERE email = ?", String.class, user.email());
+    }
+
+    public String productImageKey(long productId) {
+        return jdbc.queryForObject("SELECT image FROM products WHERE id = ?", String.class, productId);
+    }
+
+    public String albumImageKey(long productId) {
+        return jdbc.queryForObject("SELECT url FROM product_images WHERE product_id = ?", String.class, productId);
+    }
+
+    public String variantImageKey(long variantId) {
+        return jdbc.queryForObject("SELECT image FROM product_variants WHERE id = ?", String.class, variantId);
+    }
+
+    public String orderImageKey(long orderId) {
+        return jdbc.queryForObject("SELECT product_image FROM order_items WHERE order_id = ?", String.class, orderId);
+    }
+
     // ---- Danh mục, sản phẩm, tồn kho ----
 
     public long createCategory(Session admin) {
@@ -134,11 +177,24 @@ public class TestApi {
         for (String name : names) {
             variants.add(Map.of("name", name, "price", 100_000, "quantity", stock));
         }
-        Map<String, Object> body = Map.of(
-                "name", "Sản phẩm test " + SEQUENCE.incrementAndGet(),
-                "variants", variants,
-                "categoryId", createCategory(admin));
-        return id(post("/api/admin/products", body, admin).expect(201));
+        return id(post("/api/admin/products", newProduct(admin, variants), admin).expect(201));
+    }
+
+    public Response createProductWithImages(Session admin, String image, List<String> album, String variantImage) {
+        Map<String, Object> variant = variant(null, "", 100_000, 1);
+        variant.put("image", variantImage);
+        Map<String, Object> body = newProduct(admin, List.of(variant));
+        body.put("image", image);
+        body.put("images", album);
+        return post("/api/admin/products", body, admin);
+    }
+
+    private Map<String, Object> newProduct(Session admin, List<Map<String, Object>> variants) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("name", "Sản phẩm test " + SEQUENCE.incrementAndGet());
+        body.put("variants", variants);
+        body.put("categoryId", createCategory(admin));
+        return body;
     }
 
     /**

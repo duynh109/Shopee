@@ -7,6 +7,8 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
+import com.duynh.shopee.storage.ImageUrlConverter;
+
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -49,6 +51,7 @@ public class ProductVariant {
     @Column(nullable = false)
     private int quantity;
 
+    @Convert(converter = ImageUrlConverter.class)
     private String image;
 
     @Column(nullable = false)

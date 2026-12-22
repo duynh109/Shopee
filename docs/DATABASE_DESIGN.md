@@ -155,7 +155,7 @@ hoá đơn, rồi rổ được trả về chỗ cũ. Tờ hoá đơn không có
 
 > **SQL trong mục này là bản thiết kế, viết cho dễ đọc; schema thật do Flyway dựng** từ
 > các file trong `BE/src/main/resources/db/migration` (mục 9): `V1__baseline.sql` dựng tám bảng đầu, `V2__product_variants.sql`
-> thêm phân loại hàng và sửa ba bảng liên quan. Tên ràng buộc và index trong migration trùng với tên
+> thêm phân loại hàng và sửa ba bảng liên quan, `V3__image_keys.sql` đổi năm cột ảnh từ URL sang key (mục 3.10). Tên ràng buộc và index trong migration trùng với tên
 > trong SQL dưới đây (`fk_cart_user`, `uq_cart_variant`, `idx_order_created`…). Ràng buộc nào ở đây viết gọn không
 > tên thì V1 đặt tên: `uq_user_email`, `uq_category_name`, `uq_order_code`, `ck_order_status`,
 > `ck_order_payment_method`, `ck_order_payment_status`. Khác biệt về hình thức:
@@ -182,10 +182,12 @@ CREATE TABLE users (
     phone         VARCHAR(20)      NULL,
     address       VARCHAR(255)     NULL,
     date_of_birth DATE             NULL,
-    avatar        VARCHAR(255)     NULL,
+    avatar        VARCHAR(255)     NULL,   -- key ảnh, không phải URL (mục 3.10)
     role          VARCHAR(20)  NOT NULL DEFAULT 'USER',
     created_at    DATETIME     NOT NULL,
-    updated_at    DATETIME     NOT NULL
+    updated_at    DATETIME     NOT NULL,
+
+    CONSTRAINT ck_user_avatar_key CHECK (avatar NOT LIKE '%/%')
 );
 ```
 
@@ -243,12 +245,13 @@ CREATE TABLE products (
     sold                  INT          NOT NULL DEFAULT 0,
     view                  INT          NOT NULL DEFAULT 0,
     rating                DECIMAL(2,1) NOT NULL DEFAULT 0,
-    image                 VARCHAR(255)     NULL,
+    image                 VARCHAR(255)     NULL,   -- key ảnh (mục 3.10)
     deleted_at            DATETIME         NULL,
     created_at            DATETIME     NOT NULL,
     updated_at            DATETIME     NOT NULL,
 
     CONSTRAINT fk_product_category FOREIGN KEY (category_id) REFERENCES categories(id),
+    CONSTRAINT ck_product_image_key CHECK (image NOT LIKE '%/%'),
     INDEX idx_product_category (category_id),
     INDEX idx_product_price (price),
     INDEX idx_product_created (created_at),
@@ -263,7 +266,7 @@ CREATE TABLE products (
 | Tồn kho | **Không có cột nào ở đây.** Tồn kho chỉ nằm ở `product_variants.quantity` — xem mục 3.9 vì sao không lưu dư tổng tồn kho như `sold` |
 | `sold`, `view`, `rating` | **Cố tình phi chuẩn hoá** — xem mục 4.2. `sold` là tổng đã bán của mọi phân loại |
 | `deleted_at` | **Soft delete** — xem mục 4.3 |
-| `image` | Ảnh bìa, lặp lại một URL trong `product_images`. Chấp nhận trùng để danh sách sản phẩm khỏi phải nạp bảng ảnh — danh sách chỉ trả `image`, album chỉ có ở trang chi tiết (`API_SPEC.md` §2.3). Đồng thời tách "ảnh bìa" khỏi thứ tự album: đổi `sort_order` không làm đổi bìa |
+| `image` | Ảnh bìa, lặp lại một key trong `product_images`. Chấp nhận trùng để danh sách sản phẩm khỏi phải nạp bảng ảnh — danh sách chỉ trả `image`, album chỉ có ở trang chi tiết (`API_SPEC.md` §2.3). Đồng thời tách "ảnh bìa" khỏi thứ tự album: đổi `sort_order` không làm đổi bìa |
 
 **Về các index:** mỗi index giúp đọc nhanh nhưng làm ghi chậm hơn (mỗi lần INSERT/UPDATE phải cập nhật
 thêm index) và tốn dung lượng. Chỉ đánh index cho cột thực sự hay xuất hiện trong `WHERE` / `ORDER BY`.
@@ -286,10 +289,11 @@ câu nào dùng tới**: ô tìm kiếm ở `API_SPEC.md` §5.1 làm bằng `LIK
 CREATE TABLE product_images (
     id         BIGINT AUTO_INCREMENT PRIMARY KEY,
     product_id BIGINT       NOT NULL,
-    url        VARCHAR(255) NOT NULL,
+    url        VARCHAR(255) NOT NULL,   -- tên cột giữ từ v1, nội dung là key (mục 3.10)
     sort_order INT          NOT NULL DEFAULT 0,
 
     CONSTRAINT fk_image_product FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+    CONSTRAINT ck_image_url_key CHECK (url NOT LIKE '%/%'),
     INDEX idx_image_product (product_id)
 );
 ```
@@ -299,9 +303,10 @@ CREATE TABLE product_images (
 `products` không bao giờ bị `DELETE`, còn ảnh bị gỡ khỏi album thì `orphanRemoval` xoá từng dòng
 (`API_SPEC.md` §5.4).
 
-`url` dài tối đa 255 kí tự, nên mỗi phần tử `images[]` trong `ProductRequest` mang
-`@Size(max = 255)` ngay trong dấu `< >`, cạnh `@NotBlank`, để kiểm **từng** URL. Thiếu nó thì URL dài
-đi thẳng xuống MySQL → `Data too long` → `500`; có nó thì `422 errors.images[i]`.
+Cột tên `url` nhưng chứa **key** ảnh (mục 3.10); đổi tên cột chỉ thêm việc mà không thêm thông tin. Mỗi phần tử
+`images[]` trong `ProductRequest` được kiểm **từng** phần tử bằng annotation đặt trong dấu `< >`: phải là URL ảnh
+đúng dạng `API_SPEC.md` §1.8, nên key bên trong luôn ngắn hơn cột. Thiếu annotation thì URL lạ đi thẳng xuống
+MySQL và bị `ck_image_url_key` chặn → `500`; có nó thì `422 errors.images[i]`.
 
 Vì sao phải tách bảng riêng thay vì nhét mảng URL vào một cột? Quy tắc chuẩn hoá cơ bản: **một ô không
 chứa nhiều giá trị**. Nhét `"url1,url2,url3"` vào một cột `VARCHAR` sẽ khiến bạn không thể sắp xếp,
@@ -513,13 +518,14 @@ CREATE TABLE order_items (
     variant_id            BIGINT       NOT NULL,
     product_name          VARCHAR(255) NOT NULL,
     variant_name          VARCHAR(50)      NULL,   -- NULL = sản phẩm không có phân loại
-    product_image         VARCHAR(255)     NULL,
+    product_image         VARCHAR(255)     NULL,   -- key ảnh (mục 3.10)
     price                 BIGINT       NOT NULL,
     price_before_discount BIGINT           NULL,
     quantity              INT          NOT NULL,
     created_at            DATETIME     NOT NULL,
 
     CONSTRAINT fk_item_order   FOREIGN KEY (order_id)   REFERENCES orders(id) ON DELETE CASCADE,
+    CONSTRAINT ck_item_product_image_key CHECK (product_image NOT LIKE '%/%'),
     CONSTRAINT fk_item_product FOREIGN KEY (product_id) REFERENCES products(id),
     CONSTRAINT fk_item_variant FOREIGN KEY (variant_id) REFERENCES product_variants(id),
     INDEX idx_item_order (order_id)
@@ -623,7 +629,7 @@ CREATE TABLE product_variants (
     price                 BIGINT       NOT NULL,
     price_before_discount BIGINT           NULL,
     quantity              INT          NOT NULL,   -- tồn kho
-    image                 VARCHAR(255)     NULL,   -- NULL = dùng ảnh bìa sản phẩm
+    image                 VARCHAR(255)     NULL,   -- key ảnh (mục 3.10); NULL = dùng ảnh bìa sản phẩm
     sort_order            INT          NOT NULL,
     deleted_at            DATETIME         NULL,
     created_at            DATETIME     NOT NULL,
@@ -632,7 +638,8 @@ CREATE TABLE product_variants (
     CONSTRAINT fk_variant_product      FOREIGN KEY (product_id) REFERENCES products(id),
     CONSTRAINT uq_variant_product_name UNIQUE (product_id, name),
     CONSTRAINT ck_variant_quantity     CHECK (quantity >= 0),
-    CONSTRAINT ck_variant_price        CHECK (price > 0)
+    CONSTRAINT ck_variant_price        CHECK (price > 0),
+    CONSTRAINT ck_variant_image_key    CHECK (image NOT LIKE '%/%')
 );
 ```
 
@@ -695,6 +702,34 @@ cũng dùng chung index đó. Không cần index riêng.
   bảng thì chỉ hai method đó đổi câu SQL.
 - API không trả entity, luôn qua DTO: giá lấy từ đâu chỉ sửa chỗ map.
 - Schema do Flyway quản lý: việc chuyển là một file migration đọc được, chạy giống nhau ở mọi DB (mục 9).
+
+### 3.10. Năm cột ảnh lưu key, không lưu URL
+
+| Bảng | Cột | Ràng buộc |
+|---|---|---|
+| `users` | `avatar` | `ck_user_avatar_key` |
+| `products` | `image` | `ck_product_image_key` |
+| `product_images` | `url` | `ck_image_url_key` |
+| `product_variants` | `image` | `ck_variant_image_key` |
+| `order_items` | `product_image` | `ck_item_product_image_key` |
+
+Ảnh nằm trên S3 (`API_SPEC.md` §9.4). **Key** là tên của file trong bucket, dạng
+`82d308f4-89c6-41ad-af00-7a7608583d1f.jpg`. URL mà API trả ra = `app.storage.public-url` + key, ghép lúc đọc.
+
+**Vì sao không lưu URL đầy đủ.** URL chứa domain, mà domain là cấu hình của môi trường, không phải dữ liệu. Lưu
+URL thì đổi domain ảnh (đổi distribution CloudFront, gắn domain riêng, chuyển sang nhà cung cấp khác) là `UPDATE` mọi
+ô ở năm bảng — kể cả `order_items`, dữ liệu giao dịch mà mục 4.1 coi là bất biến. Lưu key thì đổi một dòng cấu hình.
+Dữ liệu đang lưu URL đầy đủ `http://localhost:8081/images/<key>` được chuyển sang key bằng migration V3 (mục 9).
+
+**Entity giữ URL, cột giữ key.** Một `AttributeConverter` của JPA (`ImageUrlConverter`, gắn `@Convert` trên năm field)
+bỏ tiền tố `public-url` lúc ghi và ghép lại lúc đọc. Service, DTO, việc chép ảnh vào đơn hàng (`variant.image` →
+`order_items.product_image`) vẫn làm việc với URL như trước, không biết tới key. Converter không đoán: giá trị không
+mang đúng tiền tố thì để nguyên, và ràng buộc dưới đây chặn.
+
+**`CHECK (cột NOT LIKE '%/%')`** — key không bao giờ có `/`, URL thì luôn có. Đây là lưới an toàn cuối: code quên kiểm
+URL ở request, hay ai đó `UPDATE` tay một URL, thì DB từ chối (`500`) thay vì lặng lẽ lưu một giá trị làm hỏng ảnh
+lúc đổi domain. Lớp chặn thân thiện nằm ở request: annotation kiểm URL đúng dạng `API_SPEC.md` §1.8 → `422`.
+`NULL NOT LIKE '%/%'` cho ra `UNKNOWN`, mà `CHECK` chỉ từ chối `FALSE`, nên bốn cột cho phép `NULL` vẫn nhận `NULL`.
 
 ---
 
@@ -786,7 +821,7 @@ không bao giờ sai**, kể cả khi có bug, có race condition, hay khi ai đ
 
 Cụ thể trong schema này: `UNIQUE` trên `users.email`, `categories.name` và `orders.order_code`,
 `UNIQUE(user_id, variant_id)` trên `cart_items`, `UNIQUE(product_id, name)` trên `product_variants`, `CHECK` trên
-ba cột enum của `orders` (mục 3.6), `CHECK` tồn kho không âm và giá dương trên `product_variants` (mục 3.9),
+ba cột enum của `orders` (mục 3.6), `CHECK` tồn kho không âm và giá dương trên `product_variants` (mục 3.9), `CHECK` năm cột ảnh chỉ chứa key (mục 3.10),
 `NOT NULL` trên mọi cột bắt buộc, và `FOREIGN KEY` giữa các bảng.
 
 Với `UNIQUE`, câu kiểm tra ở tầng code ("email này có chưa?") chỉ chặn được request đến **sau**. Hai
@@ -1060,17 +1095,20 @@ vào bảng `flyway_schema_history`. Nhờ vậy mọi DB — máy dev, containe
   Hibernate tự sinh schema (`ddl-auto=update`): cách đó không có lịch sử thay đổi và không sửa được thứ đã tạo
   (khoá ngoại, `CHECK`, tên ràng buộc).
 - **`V2__product_variants.sql`** thêm phân loại hàng **trên DB đã có dữ liệu** — xem "Migration V2" ngay dưới.
-- **Không sửa file đã chạy.** Checksum lệch thì Flyway từ chối khởi động. Muốn đổi thì thêm `V2__...`.
+- **`V3__image_keys.sql`** đổi năm cột ảnh từ URL đầy đủ sang key (mục 3.10) — xem "Migration V3" dưới.
+- **Giữ nguyên file đã chạy.** Checksum lệch thì Flyway từ chối khởi động. Khi đổi schema, thêm migration với số version tiếp theo.
 - **Hibernate chỉ kiểm, không tạo** (`ddl-auto=validate`): entity lệch bảng hay cột thì app không khởi động.
   Nó không kiểm index hay `CHECK` (bẫy ở mục 3.6).
 - **Dữ liệu mẫu tách khỏi schema**, nằm ở `db/seed` (`V1_1__demo_data.sql`: tài khoản, danh mục, sản phẩm, đơn
   ở đủ trạng thái) và `V2_1__demo_variants.sql` (biến 4 sản phẩm có sẵn thành sản phẩm nhiều phân loại: size áo, dung lượng điện
   thoại có bản hết hàng, đời máy của ốp lưng, màu × size giày với ảnh riêng từng màu). Chỉ profile `demo` thêm
-  thư mục đó vào `spring.flyway.locations`, nên môi trường không bật profile chỉ có schema. Seed ghi `${image-base-url}` thay cho địa chỉ ảnh; Flyway thay bằng
-  `app.upload.public-url` lúc chạy. Version xen kẽ: seed của schema V1 là 1.1, của V2 là 2.1. File ảnh của
-  dữ liệu mẫu nằm trong jar (`src/main/resources/seed/images`); profile `demo` đặt
-  `app.upload.seed-images-location` để `WebConfig` tìm ảnh ở đó khi thư mục upload không có. `./mvnw
-  spring-boot:run` tự bật `demo` (thuộc tính `spring-boot.run.profiles` trong `pom.xml`), `docker-compose.yml`
+  thư mục đó vào `spring.flyway.locations`, nên môi trường không bật profile chỉ có schema. Version xen kẽ: seed của schema V1 là 1.1, của V2 là 2.1.
+  `V1_1` và `V2_1` ghi `${image-base-url}` trước tên file ảnh; profile `demo` đặt placeholder này cố định là
+  `http://localhost:8081/images/` — đúng dạng dữ liệu thật lúc hai file được viết — để dữ liệu mẫu đi qua đúng đường
+  chuyển của V3 như DB đang chạy. Seed viết sau V3 ghi thẳng key. 207 file ảnh của dữ liệu mẫu nằm ở
+  `BE/src/main/resources/seed/images`, tên file chính là key; chúng được nạp lên bucket một lần bằng `aws s3 sync`
+  (xem [hướng dẫn AWS](../README.md#dựng-kho-ảnh-aws-bằng-cli)), nên DB vừa dựng có ảnh ngay. `./mvnw spring-boot:run`
+  tự bật `demo` (thuộc tính `spring-boot.run.profiles` trong `pom.xml`), `docker-compose.yml`
   cũng đặt `SPRING_PROFILES_ACTIVE=demo`.
 
 ### Migration V2: chuyển dữ liệu đang có sang phân loại
@@ -1098,3 +1136,25 @@ DB nằm ở trạng thái nửa vời, Flyway ghi lần chạy là lỗi và kh
 vậy file V2 được chạy thử trên DB dùng một lần (test Testcontainers) trước khi đụng DB dev, và DB dev được
 backup trước lần chạy đầu.
 
+### Migration V3: URL ảnh thành key
+
+Thứ tự ở DB demo: `1` → `1.1` → `2` → `2.1` → `3`. Lúc V3 chạy, năm cột ảnh đang chứa URL đầy đủ
+`http://localhost:8081/images/<key>`: dữ liệu mẫu, hoặc ảnh admin và người dùng đã upload khi ảnh còn lưu trên đĩa của
+BE. Ở DB không có seed và chưa ai upload, các câu chuyển không đụng dòng nào.
+
+Với từng cột, theo thứ tự:
+
+1. `UPDATE <bảng> SET <cột> = SUBSTRING(<cột>, LENGTH('http://localhost:8081/images/') + 1)
+   WHERE <cột> LIKE 'http://localhost:8081/images/%'` — bỏ đúng tiền tố đó.
+2. `ALTER TABLE <bảng> ADD CONSTRAINT ck_… CHECK (<cột> NOT LIKE '%/%')`.
+
+**Chỉ đổi ô mang đúng tiền tố**, không cắt mọi thứ có `/`. Một ô lạ — URL trang ngoài admin từng dán vào, khi API
+còn nhận URL bất kỳ — mà bị cắt thì thành một key không có thật, ảnh hỏng lặng lẽ. Để nguyên thì bước 2 thất bại,
+migration dừng, và người chạy phải tận mắt xem ô đó rồi quyết. Tiền tố là hằng số vì mọi môi trường từng chạy
+(`./mvnw`, `docker compose`, CI) đều phục vụ ảnh ở đúng địa chỉ này.
+
+`ImageKeyMigrationIT` chạy Flyway tới version 2.1, chèn dữ liệu, rồi chạy V3: mọi ô thành key; có một ô
+`https://ngoai.vn/a.jpg` thì migration lỗi.
+
+Như V2, **DDL không rollback được**: hỏng ở cột thứ ba thì hai cột đầu đã đổi xong và đã có `CHECK`. Nên DB dev được
+backup trước lần chạy đầu.

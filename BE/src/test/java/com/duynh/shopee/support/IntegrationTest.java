@@ -40,7 +40,6 @@ public abstract class IntegrationTest {
         // application.properties đòi ${DB_PASSWORD}; giá trị thật do container cấp qua @ServiceConnection.
         registry.add("DB_PASSWORD", () -> "khong-dung-toi");
         registry.add("spring.jpa.show-sql", () -> "false");
-        registry.add("app.upload.dir", () -> "target/test-uploads");
     }
 
     @BeforeEach

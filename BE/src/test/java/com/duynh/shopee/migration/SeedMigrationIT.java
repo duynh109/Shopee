@@ -6,6 +6,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 
 import com.duynh.shopee.support.IntegrationTest;
 import com.duynh.shopee.support.TestApi;
@@ -14,16 +15,17 @@ import tools.jackson.databind.JsonNode;
 
 /**
  * Bật profile demo trên một DB trống: Flyway chạy schema (1), dữ liệu mẫu (1.1), chuyển sang phân loại hàng (2), rồi
- * dữ liệu mẫu cho phân loại (2.1), và dữ liệu đó dùng được thật.
+ * dữ liệu mẫu cho phân loại (2.1), đổi URL ảnh thành key (3), và dữ liệu đó dùng được thật.
  * Đổi profile nên lớp này có context riêng, container riêng — dữ liệu mẫu không lẫn với dữ liệu của test khác.
  */
 @ActiveProfiles("demo")
+@TestPropertySource(properties = "app.storage.public-url=https://images.example.test/")
 class SeedMigrationIT extends IntegrationTest {
 
     @Test
     void chayDuSchemaVaDuLieuMau() {
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank",
-                String.class)).containsExactly("1", "1.1", "2", "2.1");
+                String.class)).containsExactly("1", "1.1", "2", "2.1", "3");
     }
 
     @Test
@@ -56,7 +58,8 @@ class SeedMigrationIT extends IntegrationTest {
         assertThat(variants.size()).isEqualTo(8);
         assertThat(variants.get(0).get("name").asString()).isEqualTo("Đỏ, 35");
         assertThat(variants.get(4).get("name").asString()).isEqualTo("Đen, 35");
-        assertThat(variants.get(4).get("image").asString()).endsWith("e9d8ef75-f09f-4180-bd48-1e7019dfff2c.jpg");
+        assertThat(variants.get(4).get("image").asString())
+                .isEqualTo("https://images.example.test/e9d8ef75-f09f-4180-bd48-1e7019dfff2c.jpg");
 
         JsonNode iphone = api.get("/api/products/13", null).expect(200).body().get("variants");
         assertThat(iphone.get(2).get("name").asString()).isEqualTo("512GB");
@@ -71,10 +74,8 @@ class SeedMigrationIT extends IntegrationTest {
     }
 
     @Test
-    void anhMauDuocPhucVuTuJar() {
+    void apiGhepDiaChiKhoAnhVaoKeyCuaAnhMau() {
         String url = api.get("/api/products?limit=1", null).expect(200).body().get("items").get(0).get("image").asString();
-        assertThat(url).startsWith("http://localhost:8081/images/");
-        // URL trong DB mang địa chỉ cấu hình (cổng 8081); test chạy ở cổng ngẫu nhiên nên chỉ lấy phần đường dẫn.
-        assertThat(api.statusOf(url.substring(url.indexOf("/images/")))).isEqualTo(200);
+        assertThat(url).matches("https://images\\.example\\.test/[0-9a-f-]{36}\\.jpg");
     }
 }

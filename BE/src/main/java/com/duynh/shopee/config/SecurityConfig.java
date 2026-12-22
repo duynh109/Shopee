@@ -53,15 +53,13 @@ public class SecurityConfig {
                                 "/api/auth/refresh-token", "/api/auth/logout")
                         .permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/products/**", "/api/categories/**").permitAll()
-                        // Ảnh được nạp bằng <img src>, thẻ đó không gửi được header Authorization
-                        .requestMatchers(HttpMethod.GET, "/images/**").permitAll()
-
-                        // ---- Chỉ ADMIN ----
+                        // ---- Chỉ ADMIN, gồm POST /api/admin/images/upload-url ----
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
                         // ---- Phải đăng nhập, role nào cũng được ----
                         // Quyền trên từng bản ghi ("profile này có phải của bạn?") không phải
                         // việc của SecurityConfig — /me tự giải quyết bằng danh tính trong token.
+                        // Nhóm users cũng bảo vệ POST /api/users/me/avatar/upload-url.
                         .requestMatchers("/api/users/**").authenticated()
                         .requestMatchers("/api/cart/**").authenticated()
                         .requestMatchers("/api/orders/**").authenticated()

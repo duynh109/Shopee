@@ -1,5 +1,7 @@
 package com.duynh.shopee.product;
 
+import com.duynh.shopee.storage.ImageUrlConverter;
+
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -16,6 +18,7 @@ public class ProductImage {
 
     @Setter
     @Column(nullable = false)
+    @Convert(converter = ImageUrlConverter.class)
     private String url;
 
     @Setter

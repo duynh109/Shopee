@@ -57,6 +57,8 @@ test('đăng nhập → chọn phân loại → mua ngay → đặt hàng → th
   // So không phân biệt hoa thường (tiêu đề hiện chữ hoa); escape vì tên có thể chứa ( ) + . là kí tự đặc biệt của regex.
   const escapedName = product.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(new RegExp(escapedName, 'i'))
+  const coverImage = page.getByRole('img', { name: product.name, exact: true }).first()
+  await expect.poll(() => coverImage.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0)
 
   // Chưa chọn phân loại mà bấm mua thì bị nhắc, không sang trang đặt hàng.
   const buyNow = page.getByRole('button', { name: 'Mua ngay' })

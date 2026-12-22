@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,6 +29,7 @@ import com.duynh.shopee.common.PagedResponse;
 import com.duynh.shopee.exception.ConflictException;
 import com.duynh.shopee.exception.FieldValidationException;
 import com.duynh.shopee.exception.NotFoundException;
+import com.duynh.shopee.storage.ImageStorageService;
 
 @Service
 public class ProductService {
@@ -35,14 +37,16 @@ public class ProductService {
     private final ProductRepository productRepository;
     private final ProductVariantRepository variantRepository;
     private final CategoryService categoryService;
+    private final ImageStorageService imageStorage;
 
     private final ApplicationEventPublisher eventPublisher;
 
     public ProductService(ProductRepository productRepository, ProductVariantRepository variantRepository,
-            CategoryService categoryService, ApplicationEventPublisher eventPublisher) {
+            CategoryService categoryService, ImageStorageService imageStorage, ApplicationEventPublisher eventPublisher) {
         this.productRepository = productRepository;
         this.variantRepository = variantRepository;
         this.categoryService = categoryService;
+        this.imageStorage = imageStorage;
         this.eventPublisher = eventPublisher;
     }
 
@@ -69,6 +73,7 @@ public class ProductService {
         Category category = categoryService.getEntityById(request.categoryId());
 
         Product product = new Product(request.name(), request.description(), category);
+        Set<String> pendingImages = verifyNewImages(product, request);
         product.setImage(request.image());
         product.replaceImages(request.images());
         for (int i = 0; i < request.variants().size(); i++) {
@@ -78,7 +83,9 @@ public class ProductService {
         }
         product.refreshPriceFromVariants();
 
-        return ProductResponse.from(productRepository.save(product));
+        ProductResponse response = ProductResponse.from(productRepository.saveAndFlush(product));
+        imageStorage.markAttached(pendingImages);
+        return response;
     }
 
     @Transactional
@@ -86,6 +93,7 @@ public class ProductService {
         validateVariantNames(request.variants());
         Product product = getEntityById(id);
         Category category = categoryService.getEntityById(request.categoryId());
+        Set<String> pendingImages = verifyNewImages(product, request);
 
         product.setName(request.name());
         product.setDescription(request.description());
@@ -95,7 +103,34 @@ public class ProductService {
         updateVariants(product, request.variants());
         product.refreshPriceFromVariants();
 
-        return ProductResponse.from(productRepository.saveAndFlush(product));
+        ProductResponse response = ProductResponse.from(productRepository.saveAndFlush(product));
+        imageStorage.markAttached(pendingImages);
+        return response;
+    }
+
+    private Set<String> verifyNewImages(Product product, ProductRequest request) {
+        Set<String> knownImages = new HashSet<>();
+        knownImages.add(product.getImage());
+        product.getImages().forEach(image -> knownImages.add(image.getUrl()));
+        product.getVariants().forEach(variant -> knownImages.add(variant.getImage()));
+
+        Set<String> pendingImages = new LinkedHashSet<>();
+        verifyNewImage(request.image(), "image", knownImages, pendingImages);
+        if (request.images() != null) {
+            for (int i = 0; i < request.images().size(); i++) {
+                verifyNewImage(request.images().get(i), "images[%d]".formatted(i), knownImages, pendingImages);
+            }
+        }
+        for (int i = 0; i < request.variants().size(); i++) {
+            verifyNewImage(request.variants().get(i).image(), "variants[%d].image".formatted(i), knownImages, pendingImages);
+        }
+        return pendingImages;
+    }
+
+    private void verifyNewImage(String url, String field, Set<String> knownImages, Set<String> pendingImages) {
+        if (url != null && knownImages.add(url) && imageStorage.verify(url, field)) {
+            pendingImages.add(url);
+        }
     }
 
     /**

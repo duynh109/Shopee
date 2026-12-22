@@ -9,6 +9,7 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import com.duynh.shopee.product.Product;
 import com.duynh.shopee.product.ProductVariant;
+import com.duynh.shopee.storage.ImageUrlConverter;
 
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -52,6 +53,7 @@ public class OrderItem {
     /** null = phân loại mặc định (sản phẩm không có phân loại), khác với tên '' ở product_variants. */
     private String variantName;
 
+    @Convert(converter = ImageUrlConverter.class)
     private String productImage;
 
     @Column(nullable = false)

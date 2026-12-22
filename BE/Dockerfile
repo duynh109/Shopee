@@ -14,8 +14,8 @@ RUN ./mvnw -B -q -DskipTests package && cp target/*.jar app.jar
 
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
-# Chạy bằng user thường, không phải root. Thư mục uploads tạo sẵn và thuộc user đó để volume gắn vào ghi được.
-RUN adduser -S -u 10001 app && mkdir uploads && chown app uploads
+# Chạy bằng user thường, không phải root.
+RUN adduser -S -u 10001 app
 COPY --from=build /src/app.jar app.jar
 USER app
 EXPOSE 8081

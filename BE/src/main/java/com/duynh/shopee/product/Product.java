@@ -12,6 +12,7 @@ import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import com.duynh.shopee.category.Category;
+import com.duynh.shopee.storage.ImageUrlConverter;
 
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -54,6 +55,7 @@ public class Product {
     private BigDecimal rating = BigDecimal.ZERO;
 
     @Setter
+    @Convert(converter = ImageUrlConverter.class)
     private String image;
 
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)

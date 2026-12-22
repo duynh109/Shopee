@@ -2,6 +2,8 @@ package com.duynh.shopee.product;
 
 import java.util.List;
 
+import com.duynh.shopee.storage.StoredImageUrl;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -28,14 +30,13 @@ public record ProductRequest(
                  */
                 @NotNull(message = "Phân loại là bắt buộc") @Size(min = 1, max = 50, message = "Sản phẩm phải có từ 1 tới 50 phân loại") List<@NotNull(message = "Phân loại không được để trống") @Valid VariantRequest> variants,
 
-                @Size(max = 255, message = "Đường dẫn ảnh không được quá 255 kí tự") String image,
+                @StoredImageUrl String image,
 
                 /**
-                 * Album ảnh. @NotBlank nằm BÊN TRONG dấu ngoặc nhọn nên nó kiểm từng phần tử;
-                 * đặt bên ngoài thì thành kiểm cả List, vốn không có nghĩa gì.
+                 * Các ràng buộc trong dấu ngoặc nhọn áp dụng cho từng URL trong album ảnh.
                  */
 
-                List<@Size(max = 255, message = "Đường dẫn ảnh không được quá 255 kí tự") @NotBlank(message = "Đường dẫn ảnh không được để trống") String> images,
+                List<@NotNull(message = "Đường dẫn ảnh không được để trống") @StoredImageUrl String> images,
 
                 @NotNull(message = "Vui lòng chọn danh mục") Long categoryId) {
 }
