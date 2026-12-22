@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'react-toastify'
-import userApi from '../../apis/user.api'
+import userApi, { AvatarUploadError } from '../../apis/user.api'
 import Avatar from '../../components/Avatar'
 import Button from '../../components/Button'
 import FormRow from '../../components/FormRow'
@@ -66,8 +66,9 @@ export default function Profile() {
 
   const saveMutation = useMutation({
     mutationFn: async ({ file, body }: { file: File | null; body: UpdateProfileBody }) => {
-      // Upload chỉ lưu file và trả URL, chưa gắn vào user nên phải PUT tiếp (API_SPEC §4.3)
-      const avatarUrl = file ? (await userApi.uploadAvatar(file)).data.url : undefined
+      if (!file) return userApi.updateMe(body)
+
+      const avatarUrl = await userApi.uploadAvatar(file)
       return userApi.updateMe({ ...body, avatar: avatarUrl })
     }
   })
@@ -99,8 +100,12 @@ export default function Profile() {
           toast.success('Đã cập nhật hồ sơ')
         },
         onError: (error) => {
+          if (error instanceof AvatarUploadError) {
+            toast.error(error.message)
+            return
+          }
           if (!isAxiosUnprocessableEntityError<ProblemDetail>(error)) return
-          // Lỗi của field nào hiện ở ô đó. Lỗi không thuộc ô nào (ví dụ errors.image của upload) thì hiện toast
+          // Lỗi của field nào hiện ở ô đó. Lỗi không thuộc ô nào (ví dụ errors.avatar) thì hiện toast.
           Object.entries(error.response?.data.errors ?? {}).forEach(([key, message]) => {
             if (isFormField(key)) setError(key, { type: 'server', message })
             else toast.error(message)
@@ -116,6 +121,10 @@ export default function Profile() {
     event.target.value = ''
     if (!file) return
     // Kiểm ở đây chỉ để người dùng khỏi chờ upload vô ích; BE vẫn kiểm lại bằng nội dung file
+    if (file.size === 0) {
+      toast.error('Vui lòng chọn ảnh')
+      return
+    }
     if (!AVATAR_TYPES.includes(file.type)) {
       toast.error('Chỉ nhận ảnh PNG hoặc JPEG')
       return
@@ -199,11 +208,13 @@ export default function Profile() {
               type='file'
               accept='.jpg,.jpeg,.png'
               className='hidden'
+              disabled={saveMutation.isPending}
               onChange={handleFileChange}
             />
             <button
               type='button'
               className='flex h-10 items-center justify-end rounded-sm border bg-white px-6 text-sm text-gray-600 shadow-sm hover:bg-gray-50'
+              disabled={saveMutation.isPending}
               onClick={() => fileInputRef.current?.click()}
             >
               Chọn ảnh

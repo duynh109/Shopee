@@ -3,6 +3,14 @@ import http from '../utils/http'
 
 const URL = 'users/me'
 
+interface AvatarUploadResponse {
+  uploadUrl: string
+  headers: Record<string, string>
+  url: string
+}
+
+export class AvatarUploadError extends Error {}
+
 const userApi = {
   getMe() {
     return http.get<User>(URL)
@@ -12,13 +20,21 @@ const userApi = {
     return http.put<User>(URL, body)
   },
 
-  // Chỉ lưu file và trả URL, chưa gắn vào user: phải gọi tiếp updateMe({ avatar: url }) (API_SPEC §4.3)
-  uploadAvatar(file: File) {
-    const form = new FormData()
-    form.append('image', file)
-    // Phải khai rõ multipart: http client đặt sẵn 'application/json' cho mọi request, và gặp header đó axios sẽ
-    // biến FormData thành chuỗi JSON thay vì gửi file, BE nhận không phải multipart nên trả 415
-    return http.post<{ url: string }>(`${URL}/avatar`, form, { headers: { 'Content-Type': 'multipart/form-data' } })
+  async uploadAvatar(file: File): Promise<string> {
+    const { data } = await http.post<AvatarUploadResponse>(`${URL}/avatar/upload-url`, {
+      contentType: file.type,
+      size: file.size
+    })
+
+    // S3 xác thực bằng chữ ký trong uploadUrl. Instance http của app gắn thêm JWT nên chỉ dùng cho BE.
+    const response = await fetch(data.uploadUrl, { method: 'PUT', headers: data.headers, body: file }).catch(() => {
+      throw new AvatarUploadError('Không thể kết nối kho ảnh, vui lòng thử lại')
+    })
+    if (!response.ok) {
+      throw new AvatarUploadError('Không thể tải ảnh lên, vui lòng thử lại')
+    }
+
+    return data.url
   }
 }
 

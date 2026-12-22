@@ -19,9 +19,8 @@ e2e/                 Playwright, chạy trên hệ thống dựng bằng compose
 
 ## Trạng thái
 
-BE đủ 29/29 endpoint (cột `BE` ở `docs/API_SPEC.md` §1.10). FE người mua cần nối lại luồng upload avatar qua S3 và
-chưa có màn admin. Có test tích hợp
-BE, test FE, một luồng E2E, chạy trên GitHub Actions. §10 đối chiếu
+BE đủ 29/29 endpoint (cột `BE` ở `docs/API_SPEC.md` §1.10). Màn hồ sơ người mua upload avatar qua S3. Chưa có màn admin.
+Có test tích hợp BE, test FE và một luồng E2E chạy trên GitHub Actions. §10 đối chiếu
 từng hạng mục với code; cột "Giới hạn / việc tiếp theo" là phần còn thiếu. Đừng suy ra trạng thái từ code: thêm hay
 đổi gì thì cập nhật §1.10 và §10 cùng lúc. Docs mô tả repo hiện tại — không ghi lịch sử làm ("ở bước N", ngày làm).
 

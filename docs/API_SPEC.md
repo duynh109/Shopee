@@ -387,8 +387,8 @@ một app riêng, không nhét vào FE người mua.
 ảnh của một món đọc từ phân loại, thêm vào giỏ gửi `variantId`. Số đo (số câu SQL, thời gian) trong phần mô tả các
 endpoint này là của dạng trước khi có phân loại, trừ chỗ ghi rõ đã đo lại.
 
-⁹ BE đã cấp URL upload S3 (§9.4). Màn `Profile` vẫn gọi endpoint multipart cũ khi đổi avatar. Xem avatar và lưu các
-trường hồ sơ khác vẫn dùng các API hiện tại.
+⁹ Khi lưu hồ sơ có ảnh mới, màn `Profile` xin URL, `PUT` file thẳng lên S3 rồi gửi `url` CloudFront qua
+`PUT /api/users/me` (§9.4). Khi chỉ sửa các trường hồ sơ, màn này gọi thẳng `PUT /api/users/me`.
 
 ² **Hai tầng kiểm tra, đừng lẫn lộn.** Cột này chỉ nói về tầng thứ nhất.
 
@@ -1999,10 +1999,10 @@ object và tag trong đúng bucket này.
 | Máy trạng thái đơn | ✅ `PUT /api/admin/orders/{id}/status`: đủ 25 cặp chuyển, huỷ thì hoàn kho, COD giao xong thành `PAID`, khoá chung dòng với khách huỷ (§9.1) | — |
 | API quản trị | ✅ Đơn hàng, user, danh mục, sản phẩm, upload ảnh | — |
 | Dọn giỏ khi gỡ sản phẩm | ✅ `ProductDeletedEvent` → `CartService.onProductDeleted`, một câu `DELETE`, cùng transaction (§5.3) | — |
-| Upload ảnh | ✅ BE: migration V3 lưu key, ghép URL CloudFront khi đọc. Hai endpoint JSON cấp presigned URL. Khi gắn ảnh mới vào sản phẩm hoặc avatar, BE kiểm object trên S3 và gỡ tag chờ sau khi flush dữ liệu (§9.4). `UploadIT` chạy toàn bộ luồng trên AWS Emulator và MySQL do Testcontainers dựng | FE đổi avatar qua presigned PUT |
+| Upload ảnh | ✅ BE: migration V3 lưu key, ghép URL CloudFront khi đọc. Hai endpoint JSON cấp presigned URL. Khi gắn ảnh mới vào sản phẩm hoặc avatar, BE kiểm object trên S3 và gỡ tag chờ sau khi flush dữ liệu (§9.4). `UploadIT` chạy toàn bộ luồng trên AWS Emulator và MySQL do Testcontainers dựng. FE: màn `Profile` upload avatar thẳng lên S3 rồi gửi URL CloudFront khi lưu hồ sơ | Chưa có màn admin upload ảnh sản phẩm |
 | Phân trang / lọc | ✅ `GET /api/products` (`Pageable` + `Specification`), `GET /api/orders` và `GET /api/admin/orders` (`Pageable` + lọc `status`), `GET /api/admin/users` | — |
 | Tranh chấp ràng buộc `UNIQUE` | ✅ Hai request cùng lúc cùng đụng một `UNIQUE` (`users.email`, `categories.name`, `cart_items(user_id, variant_id)`, `orders.order_code`): request đến sau nhận `409`, thử lại là đúng; các vi phạm ràng buộc khác vẫn `500` (§1.6) | — |
-| Kiểm thử tự động | ✅ BE: test tích hợp gọi HTTP thật trên MySQL do Testcontainers dựng (`*IT`, `./mvnw verify`) — migration và seed (kể cả chuyển dữ liệu của V2), xác thực, refresh token kể cả đổi song song, phân quyền hai tầng, máy trạng thái đơn, tồn kho và huỷ đơn song song, mua chéo hai sản phẩm nhiều phân loại, admin sửa phân loại; test đơn vị cho 25 cặp chuyển trạng thái. FE: Vitest cho hàm tiện ích, luật validate, cache khi đăng xuất. E2E: Playwright một luồng mua hàng có chọn phân loại trên hệ thống dựng bằng Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E mới có luồng mua hàng chính |
+| Kiểm thử tự động | ✅ BE: test tích hợp gọi HTTP thật trên MySQL do Testcontainers dựng (`*IT`, `./mvnw verify`) — migration và seed (kể cả chuyển dữ liệu của V2), xác thực, refresh token kể cả đổi song song, phân quyền hai tầng, máy trạng thái đơn, tồn kho và huỷ đơn song song, mua chéo hai sản phẩm nhiều phân loại, admin sửa phân loại; test đơn vị cho 25 cặp chuyển trạng thái. FE: Vitest cho hàm tiện ích, luật validate, cache khi đăng xuất và API upload avatar. E2E: Playwright một luồng mua hàng có chọn phân loại trên hệ thống dựng bằng Docker Compose. GitHub Actions chạy cả ba ở mỗi lần push | E2E mới có luồng mua hàng chính |
 
 ---
 
@@ -2105,7 +2105,9 @@ Form bắt lỗi `422` bằng `isAxiosUnprocessableEntityError<ProblemDetail>(er
 Mỗi module một file ở `FE/src/apis/`: `auth.api.ts`, `user.api.ts`, `product.api.ts`, `category.api.ts`,
 `cart.api.ts`, `order.api.ts`; kiểu dữ liệu tương ứng ở `FE/src/types/*.type.ts`.
 
-`user.api.ts` → `uploadAvatar` hiện vẫn gửi multipart và cần chuyển sang luồng xin URL + `PUT` thẳng lên S3 (§9.4).
+`user.api.ts` → `uploadAvatar` xin URL bằng JSON, rồi dùng `fetch` để `PUT` file thẳng lên S3 với `headers` BE trả về.
+Chỉ khi `response.ok`, hàm mới trả `url` CloudFront để `Profile` lưu hồ sơ. Lỗi ở bước `PUT` lên S3 hiện qua toast,
+người dùng có thể thử lưu lại với ảnh đang chọn (§9.4).
 
 ### 12.5. Route
 
